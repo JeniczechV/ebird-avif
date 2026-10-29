@@ -49,5 +49,7 @@ summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 .species input.count { display: inline-block; width: 7.5em; margin: 1px 0; padding: 1px 6px; font-size: 13px; }
 .species input.count.invalid { border-color: var(--error); outline-color: var(--error); }
 .card details > .hint { margin: 0 0 8px; }
+.notice { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: 8px; background: var(--surface); font-size: 14px; }
+.card .by-name { color: var(--warn); }
 .actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 0; background: var(--bg); }
 @media (max-width: 600px) { header { padding: 12px 16px; } .card details { padding-left: 14px; } }

@@ -51,3 +51,17 @@ test('opakované 429 skončí srozumitelnou chybou', async () => {
 test('špatný klíč dá srozumitelnou chybu', async () => {
   await assert.rejects(createEbird('x', async () => reply({}, 403), noSleep).check(), /API klíč/);
 });
+
+test('findMine označí shody jen podle jména, i když jde o dva různé autory', async () => {
+  // Dva různí lidé se stejným zobrazovaným jménem: přehled je od sebe nerozliší
+  const feed = [
+    { subId: 'S1', userDisplayName: 'Jan Novák', locId: 'L1' },
+    { subId: 'S2', userDisplayName: 'Jan Novák', locId: 'L2' },
+    { subId: 'S3', userDisplayName: 'Petr Svoboda', locId: 'L3' },
+  ];
+  const found = await createEbird('k', async () => reply(feed), noSleep).findMine('Jan Novák', 1, new Date('2026-10-18T12:00:00Z'));
+  assert.deepEqual(found.map((f) => [f.subId, f.userDisplayName, f.matchedBy]), [
+    ['S1', 'Jan Novák', 'name'],
+    ['S2', 'Jan Novák', 'name'],
+  ]);
+});

@@ -2,8 +2,24 @@
 
 const area = () => chrome.storage.local;
 
+// Zápisy nastavení z víc otevřených karet jdou po jednom (Web Locks sdílí celé rozšíření),
+// aby si karty navzájem nepřepsaly čerstvě uložené přihlášení.
+const exclusive = (fn) => (globalThis.navigator?.locks ? navigator.locks.request('ebird-avif-settings', fn) : fn());
+
 export const getSettings = async () => (await area().get('settings')).settings || {};
-export const saveSettings = async (patch) => area().set({ settings: { ...(await getSettings()), ...patch } });
+export const saveSettings = (patch) => exclusive(async () => area().set({ settings: { ...(await getSettings()), ...patch } }));
+
+// Přihlášení k AVIFu má svou verzi (`avifSession`), novou při každém přihlášení a prázdnou po odhlášení.
+// Karta smí jednat a ukládat obnovené tokeny jen pod verzí, se kterou začala.
+export const newAvifSession = () => crypto.randomUUID();
+export const isAvifSession = async (session) => Boolean(session) && (await getSettings()).avifSession === session;
+export const saveAvifTokens = (session, avifTokens) =>
+  exclusive(async () => {
+    const s = await getSettings();
+    if (!session || s.avifSession !== session) return false;
+    await area().set({ settings: { ...s, avifTokens } });
+    return true;
+  });
 
 // Přenesené checklisty: eBird subId → AVIF publicId (ochrana proti duplicitám)
 export const getTransferred = async () => (await area().get('transferred')).transferred || {};

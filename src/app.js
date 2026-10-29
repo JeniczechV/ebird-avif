@@ -1,7 +1,7 @@
 import { createEbird } from './lib/ebird.js';
 import { login, createAvif, reverseGeocode } from './lib/avif.js';
 import { checklistToAvif, avifListToEbirdRows, rowsToCsv, parseChecklistIds, checklistUrl, isValidAvifCount } from './lib/convert.js';
-import { getSettings, saveSettings, getTransferred, markTransferred, unmarkTransferred, getExported, markExported } from './lib/storage.js';
+import { getSettings, saveSettings, newAvifSession, isAvifSession, saveAvifTokens, getTransferred, markTransferred, unmarkTransferred, getExported, markExported } from './lib/storage.js';
 
 const $ = (sel) => document.querySelector(sel);
 const VERSION = chrome.runtime.getManifest().version;
@@ -33,12 +33,20 @@ const ebirdClient = () => {
   return createEbird(settings.ebirdKey);
 };
 
+const STALE_SESSION = 'Přihlášení k AVIFu se mezitím změnilo v jiné kartě. Zkontroluj účet v záložce Účty a akci zopakuj.';
+
+// Klient je svázaný s verzí přihlášení, pod kterou vznikl. Po odhlášení nebo přihlášení
+// jiného účtu (i v jiné kartě) už nic neodešle a neuloží tokeny předchozího účtu.
 const avifClient = () => {
-  if (!settings.avifTokens) throw new Error('Nejdřív se přihlas k AVIFu v záložce Účty.');
-  return createAvif(settings.avifTokens, (avifTokens) => {
-    settings.avifTokens = avifTokens;
-    return saveSettings({ avifTokens });
-  });
+  if (!settings.avifTokens || !settings.avifSession) throw new Error('Nejdřív se přihlas k AVIFu v záložce Účty.');
+  const session = settings.avifSession;
+  const check = async () => {
+    if (!(await isAvifSession(session))) throw new Error(STALE_SESSION);
+  };
+  return createAvif(settings.avifTokens, async (avifTokens) => {
+    if (!(await saveAvifTokens(session, avifTokens))) throw new Error(STALE_SESSION);
+    if (settings.avifSession === session) settings.avifTokens = avifTokens;
+  }, fetch, { check });
 };
 
 $('#ebird-save').addEventListener('click', async () => {
@@ -70,30 +78,39 @@ $('#avif-login').addEventListener('submit', async (ev) => {
   setStatus(status, 'Přihlašuji…');
   try {
     const t = await login($('#avif-username').value.trim(), $('#avif-password').value);
-    const avifTokens = { access_token: t.access_token, refresh_token: t.refresh_token };
-    settings.avifTokens = avifTokens;
-    const me = await avifClient().identity();
-    settings.avifName = me.name || me.username;
-    await saveSettings({ avifTokens: settings.avifTokens, avifName: settings.avifName });
+    let avifTokens = { access_token: t.access_token, refresh_token: t.refresh_token };
+    const me = await createAvif(avifTokens, (fresh) => (avifTokens = fresh)).identity();
+    // Tokeny, jméno a nová verze přihlášení se ukládají naráz, ať patří ke stejnému účtu
+    const account = { avifTokens, avifName: me.name || me.username, avifSession: newAvifSession() };
+    await saveSettings(account);
+    Object.assign(settings, account);
     $('#avif-password').value = '';
     setStatus(status, 'Přihlášeno.', 'ok');
     renderAvifAccount();
   } catch (e) {
-    delete settings.avifTokens;
     setStatus(status, e.message, 'error');
   }
 });
 
 $('#avif-logout').addEventListener('click', async () => {
-  delete settings.avifTokens;
-  delete settings.avifName;
-  await saveSettings({ avifTokens: null, avifName: null });
+  await saveSettings({ avifTokens: null, avifName: null, avifSession: null });
+  Object.assign(settings, { avifTokens: null, avifName: null, avifSession: null });
+  renderAvifAccount();
+});
+
+// Změny účtů z jiných karet se hned projeví i tady
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local' || !changes.settings) return;
+  settings = changes.settings.newValue || {};
+  $('#ebird-key').value = settings.ebirdKey || '';
+  $('#ebird-name').value = settings.ebirdName || '';
   renderAvifAccount();
 });
 
 // ---------- eBird → AVIF ----------
 
-// Připravené checklisty: subId → { checklist, loc, unit, conversion, error }
+// Připravené checklisty: subId → { checklist, loc, unit, conversion, error, byName, author, selected }
+// `byName` = nalezeno jen podle zobrazovaného jména v eBirdu, autora nelze ověřit, proto není předvybrané.
 let prepared = new Map();
 
 async function prepare(ebird, subId, loc) {
@@ -113,17 +130,23 @@ async function loadChecklists(entries) {
   $('#checklists').innerHTML = '';
   $('#send-bar').hidden = true;
   let i = 0;
-  for (const { subId, loc } of entries) {
+  for (const { subId, loc, byName = false, author } of entries) {
     setStatus(status, `Načítám checklist ${++i} z ${entries.length}…`);
+    let p;
     try {
-      prepared.set(subId, await prepare(ebird, subId, loc));
+      p = await prepare(ebird, subId, loc);
     } catch (e) {
-      prepared.set(subId, { error: e.message });
+      p = { error: e.message };
     }
+    prepared.set(subId, { ...p, byName, author: p.checklist?.userDisplayName || author, selected: !byName });
   }
   await renderChecklists();
   setStatus(status, entries.length ? `Načteno ${entries.length} checklistů.` : 'Žádné checklisty nenalezeny.', entries.length ? 'ok' : 'warn');
 }
+
+const BY_NAME_HINT = `<p class="notice">Checklisty nalezené podle jména nejsou předem vybrané. eBird jméno autora neověřuje
+  a stejné jméno může mít víc lidí. Zaškrtni jen ty, u kterých jsi autor(ka) ty. Spolehlivější je vložit odkazy
+  na vlastní checklisty přes <strong>Nebo vlož odkazy na konkrétní checklisty</strong>.</p>`;
 
 async function renderChecklists() {
   const transferred = await getTransferred();
@@ -131,6 +154,7 @@ async function renderChecklists() {
     const done = transferred[subId];
     const c = p.conversion;
     const sendable = c && !p.error && !done;
+    const author = p.author ? `<div class="sub">Autor v eBirdu: <strong>${esc(p.author)}</strong>${p.byName ? ' · <span class="by-name">nalezeno jen podle jména, ověř, že jde o tvůj checklist</span>' : ''}</div>` : '';
     let badge = '';
     if (done) badge = `<a class="badge done" href="${avifListUrl(done.publicId)}" target="_blank" rel="noopener">V AVIFu</a>
       <button class="link resend" title="Použij, když jsi seznam v AVIFu smazal(a)">Přenést znovu</button>`;
@@ -155,10 +179,11 @@ async function renderChecklists() {
       : '';
     return `<div class="card" data-sub="${esc(subId)}">
       <header>
-        <input type="checkbox" ${sendable ? 'checked' : 'disabled'} aria-label="Vybrat ${esc(subId)}">
+        <input type="checkbox" class="pick" ${sendable ? (p.selected ? 'checked' : '') : 'disabled'} aria-label="Vybrat ${esc(subId)}">
         <div class="meta">
           <div class="title">${esc(when)}</div>
           <div class="sub">${where}</div>
+          ${author}
           <div class="sub">${p.error ? esc(p.error) : `${c.payload.items.length} druhů · ${c.payload.type === 'complete' ? 'kompletní seznam' : 'částečný seznam'}`}
             · <a href="${checklistUrl(subId)}" target="_blank" rel="noopener">${esc(subId)}</a></div>
         </div>
@@ -167,9 +192,16 @@ async function renderChecklists() {
       ${species ? `<details ${countHint ? 'open' : ''}><summary>Náhled druhů</summary>${countHint}<ul class="species">${species}</ul></details>` : ''}
     </div>`;
   });
-  $('#checklists').innerHTML = html.join('');
+  const byNameHint = [...prepared.values()].some((p) => p.byName) ? BY_NAME_HINT : '';
+  $('#checklists').innerHTML = byNameHint + html.join('');
   $('#send-bar').hidden = ![...prepared.values()].some((p) => p.conversion && !p.error);
 }
+
+// Výběr si pamatujeme, aby přežil překreslení (např. po „Přenést znovu“)
+$('#checklists').addEventListener('change', (ev) => {
+  if (!ev.target.classList.contains('pick')) return;
+  prepared.get(ev.target.closest('.card').dataset.sub).selected = ev.target.checked;
+});
 
 // Upřesnění počtu u druhů, které měly v eBirdu „X“
 $('#checklists').addEventListener('input', (ev) => {
@@ -203,7 +235,12 @@ $('#find').addEventListener('click', async () => {
     setStatus(status, 'Hledám checklisty…');
     const found = await ebird.findMine(settings.ebirdName, Number($('#days').value), new Date(), (i, total, date) =>
       setStatus(status, `Hledám checklisty: den ${i} z ${total} (${fmtDate(date)})…`));
-    await loadChecklists(found.map((f) => ({ subId: f.subId, loc: { name: f.loc.name, latitude: f.loc.latitude, longitude: f.loc.longitude, countryCode: f.loc.countryCode } })));
+    await loadChecklists(found.map((f) => ({
+      subId: f.subId,
+      loc: { name: f.loc.name, latitude: f.loc.latitude, longitude: f.loc.longitude, countryCode: f.loc.countryCode },
+      byName: f.matchedBy === 'name',
+      author: f.userDisplayName,
+    })));
   } catch (e) {
     setStatus(status, e.message, 'error');
   }
@@ -221,11 +258,15 @@ $('#load-ids').addEventListener('click', async () => {
 
 $('#send').addEventListener('click', async () => {
   const status = $('#to-avif-status');
-  const selected = [...document.querySelectorAll('#checklists .card')].filter((c) => c.querySelector('input:checked')).map((c) => c.dataset.sub);
+  const selected = [...document.querySelectorAll('#checklists .card')].filter((c) => c.querySelector('input.pick:checked')).map((c) => c.dataset.sub);
   if (!selected.length) return setStatus(status, 'Nic není vybráno.', 'warn');
   const invalid = selected.filter((subId) => document.querySelector(`.card[data-sub="${subId}"] input.count.invalid`));
   if (invalid.length) return setStatus(status, `Oprav počty označené červeně (${invalid.join(', ')}). AVIF bere např. 35, min 300, cca 250, 120-150.`, 'error');
-  if (!confirm(`Odeslat ${selected.length} seznam(ů) do AVIFu? Budou veřejně viditelné podle nastavení tvého účtu.`)) return;
+  const byName = selected.filter((subId) => prepared.get(subId).byName);
+  const byNameWarn = byName.length
+    ? `\n\n${byName.length} z nich bylo nalezeno jen podle jména v eBirdu (${byName.join(', ')}). Odesílej je, jen pokud jsou opravdu tvoje – do AVIFu se zapíšou jako tvoje pozorování.`
+    : '';
+  if (!confirm(`Odeslat ${selected.length} seznam(ů) do AVIFu? Budou veřejně viditelné podle nastavení tvého účtu.${byNameWarn}`)) return;
   const btn = $('#send');
   btn.disabled = true;
   let ok = 0;
@@ -329,6 +370,11 @@ $('#export').addEventListener('click', async () => {
 (async () => {
   taxonomy = await fetch(chrome.runtime.getURL('data/taxonomy.json')).then((r) => r.json());
   settings = await getSettings();
+  // Přihlášení z verze před zavedením `avifSession` dostane svou verzi
+  if (settings.avifTokens && !settings.avifSession) {
+    settings.avifSession = newAvifSession();
+    await saveSettings({ avifSession: settings.avifSession });
+  }
   $('#ebird-key').value = settings.ebirdKey || '';
   $('#ebird-name').value = settings.ebirdName || '';
   renderAvifAccount();
