@@ -77,7 +77,8 @@ Když máš rozšíření otevřené ve víc kartách, odhlášení nebo přihl�
 2. Nejspolehlivější je vložit odkazy na vlastní checklisty přes **Nebo vlož odkazy na konkrétní checklisty** a kliknout na **Načíst**. Vlož odkaz typu `https://ebird.org/checklist/S123456789`, jde jich vložit víc najednou. Takto načtené checklisty jsou předem vybrané.
    - Druhá možnost: vyber období (3 až 30 dní zpátky) a klikni na **Najít**. Rozšíření projde checklisty z Česka a vypíše ty, u kterých se jméno autora shoduje s tvým. Protože stejné jméno může mít víc lidí, takto nalezené checklisty **nejsou předem vybrané** a u každého je napsaný autor. Zaškrtni jen ty, které jsou opravdu tvoje (odkaz na checklist v eBirdu je u každého).
 3. U každého checklistu uvidíš datum, lokalitu, obec, autora v eBirdu, počet druhů a jestli půjde o kompletní, nebo částečný seznam. Po rozkliknutí **Náhled druhů** uvidíš česká jména a počty, přesně jak se uloží do AVIFu.
-   - Druhy, které máš v eBirdu jako „X“ (bez počtu), se uloží jako „min 1“. V náhledu u nich je políčko, kde počet můžeš upřesnit, třeba na `min 300`, `cca 250` nebo `120-150`. Nepovolený zápis se označí červeně a seznam se neodešle, dokud ho neopravíš.
+   - Druhy, které máš v eBirdu jako „X“ (bez počtu), se uloží jako „min 1“.
+   - Počet můžeš v náhledu před odesláním upravit u každého druhu, třeba na `min 300`, `max 20`, `cca 250` nebo `120-150`. Když políčko vymažeš, druh se uloží bez počtu. Úprava se projeví jen v AVIFu, checklist v eBirdu se nezmění. Nepovolený zápis se označí červeně a seznam se neodešle, dokud ho neopravíš.
 4. Zaškrtni checklisty, které chceš přenést. Ty, které už v AVIFu jsou, mají štítek **V AVIFu** a zaškrtnout nejdou. Pokud vybereš checklisty nalezené jen podle jména, potvrzení odeslání na to upozorní.
 5. Klikni na **Odeslat vybrané do AVIFu** a potvrď.
 
@@ -117,7 +118,7 @@ eBird neumožňuje aplikacím zapisovat data přímo. Rozšíření proto připr
 | stacionární protokol | režim „bod“, jinak „oblast“ |
 | lokalita | souřadnice a název lokality, obec se určí podle souřadnic |
 | ušlá vzdálenost, počet pozorovatelů | ušlá vzdálenost, počet pozorovatelů |
-| počet | počet; „X“ (přítomen, bez počtu) se uloží jako „min 1“, v náhledu jde upřesnit |
+| počet | počet; „X“ (přítomen, bez počtu) se uloží jako „min 1“; v náhledu jde každý počet upravit |
 | — | poznámka „Převedeno z eBirdu“ s odkazem na checklist |
 
 Nepřenáší se: komentáře k druhům a k checklistu, fotky a zvukové nahrávky, věk a pohlaví, hnízdní kódy. eBird je aplikacím nezpřístupňuje. Doplnit je můžeš v AVIFu ručně.
@@ -179,8 +180,11 @@ Rozšíření nemá žádný server a nic nesbírá. API klíč, přihlašovací
 ```
 npm test            # testy převodů (Node 20+)
 npm run taxonomy    # znovu vygeneruje data/taxonomy.json z aktuálních taxonomií eBirdu a AVIFu
+npm version patch   # nová verze (oprava; `minor` = nová funkce), vytvoří i commit a tag
 npm run zip         # balíček pro Chrome Web Store
 ```
+
+Číslo verze se nikde nepřepisuje ručně. `npm version` ho zvýší v `package.json`, přenese do `manifest.json` a patička rozšíření ho čte odtud.
 
 | Soubor | Co dělá |
 |---|---|

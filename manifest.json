@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "eBird ↔ AVIF",
   "short_name": "eBird-AVIF",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Přenos pozorování ptáků mezi eBirdem a českou databází AVIF (avif.birds.cz).",
   "default_locale": "cs",
   "action": { "default_title": "eBird ↔ AVIF" },

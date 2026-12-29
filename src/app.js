@@ -162,20 +162,20 @@ async function renderChecklists() {
     else if (c.unmatched.length) badge = `<span class="badge warn">${c.unmatched.length} druhů nespárováno</span>`;
     const when = p.checklist ? `${fmtDate(p.checklist.obsDt)}${c?.payload.timeStart ? ' ' + c.payload.timeStart : ''}` : subId;
     const where = p.loc ? `${esc(p.loc.name)}${p.unit ? ' · ' + esc(p.unit.municipalityPart.name) : ''}` : '';
-    const editable = new Set(c?.presentOnly || []);
     const species = c
       ? c.payload.items.map((it, i) => {
           const name = esc(taxonomy.avif[it.taxonId]?.[0]);
-          if (editable.has(i)) {
-            return `<li class="editable">${name} – <input class="count" data-i="${i}" value="${esc(it.count || '')}" ${done ? 'disabled' : ''}
-              aria-label="Počet: ${name}" title="Např. min 300, cca 250, 120-150"></li>`;
+          if (sendable) {
+            return `<li class="editable"><span>${name}</span><input class="count" data-i="${i}" value="${esc(it.count || '')}"
+              placeholder="bez počtu" aria-label="Počet: ${name}" title="Např. 35, min 300, max 20, cca 250, 120-150"></li>`;
           }
           return `<li>${name}${it.count ? ' – ' + esc(it.count) : ''}</li>`;
         }).join('') +
         c.unmatched.map((code) => `<li class="unmatched">${esc(code)} – nemá protějšek v AVIFu, doplň ručně</li>`).join('')
       : '';
-    const countHint = editable.size && !done
-      ? `<p class="hint">${editable.size} druhů má v eBirdu „X“ (bez počtu) a uloží se jako „min 1“. Počet můžeš upřesnit, třeba na „min 300“ nebo „cca 250“.</p>`
+    const presentOnly = sendable ? c.presentOnly.length : 0;
+    const countHint = sendable
+      ? `<p class="hint">Počty můžeš před odesláním upravit, třeba na „min 300“, „max 20“, „cca 250“ nebo „120-150“.${presentOnly ? ` Druhy, které mají v eBirdu „X“ (bez počtu), se uloží jako „min 1“ (v tomto seznamu: ${presentOnly}).` : ''}</p>`
       : '';
     return `<div class="card" data-sub="${esc(subId)}">
       <header>
@@ -189,7 +189,7 @@ async function renderChecklists() {
         </div>
         ${badge}
       </header>
-      ${species ? `<details ${countHint ? 'open' : ''}><summary>Náhled druhů</summary>${countHint}<ul class="species">${species}</ul></details>` : ''}
+      ${species ? `<details ${presentOnly ? 'open' : ''}><summary>Náhled druhů</summary>${countHint}<ul class="species">${species}</ul></details>` : ''}
     </div>`;
   });
   const byNameHint = [...prepared.values()].some((p) => p.byName) ? BY_NAME_HINT : '';
@@ -203,7 +203,7 @@ $('#checklists').addEventListener('change', (ev) => {
   prepared.get(ev.target.closest('.card').dataset.sub).selected = ev.target.checked;
 });
 
-// Upřesnění počtu u druhů, které měly v eBirdu „X“
+// Úprava počtu před odesláním (prázdné pole = bez počtu)
 $('#checklists').addEventListener('input', (ev) => {
   if (!ev.target.classList.contains('count')) return;
   const input = ev.target;
@@ -366,6 +366,8 @@ $('#export').addEventListener('click', async () => {
 });
 
 // ---------- start ----------
+
+$('#version').textContent = `Verze ${VERSION} · `;
 
 (async () => {
   taxonomy = await fetch(chrome.runtime.getURL('data/taxonomy.json')).then((r) => r.json());
