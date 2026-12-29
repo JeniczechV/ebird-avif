@@ -117,11 +117,22 @@ nav { display: flex; flex-direction: column; gap: 6px; }
 .compact .total strong { font-size: 26px; }
 .compact .total span { margin-top: 2px; }
 
+.card .notice { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 18px; background: var(--bg); }
+.inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; width: 100%; }
+.inline-form label { flex: 1 1 110px; min-width: 0; font-weight: 500; }
+.inline-form .wide { flex: 3 1 220px; }
+.inline-form input { margin-top: 4px; font-weight: 400; }
+.inline-form input.invalid { border: 2px solid var(--error); }
+.notice .failure { margin-top: 0; }
+
 .species { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 8px; margin-top: 18px; padding: 0; list-style: none; font-size: 15px; }
 .species li > * { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 6px 6px 6px 14px; border-radius: 10px; background: var(--field); }
 .species li > div { padding-right: 14px; }
 .species input.count { flex: none; width: 78px; height: 32px; padding: 0 8px; border-color: var(--count-line); border-radius: 7px; }
 .species input.count.invalid { border: 2px solid var(--error); color: var(--error); }
+.species .added { display: flex; border-radius: 10px; background: var(--field); }
+.species .added label { flex: 1; min-width: 0; }
+.remove { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: 10px; background: none; color: var(--text); }
 .species .unmatched { grid-column: 1 / -1; color: var(--warn); }
 .species + .hint { margin-top: 10px; }
 button.more { min-height: 44px; margin-top: 8px; padding: 0; border-radius: 4px; background: none; color: var(--link); }

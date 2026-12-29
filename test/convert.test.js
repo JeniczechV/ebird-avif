@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checklistToAvif, avifListToEbirdRows, rowsToCsv, parseChecklistIds, convertCount, isValidAvifCount } from '../src/lib/convert.js';
+import { checklistToAvif, avifListToEbirdRows, rowsToCsv, parseChecklistIds, convertCount, isValidAvifCount, missingSpecies, addableSpecies, isListed, listType } from '../src/lib/convert.js';
 
 const json = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const taxonomy = json('../data/taxonomy.json');
@@ -53,6 +53,62 @@ test('nespárovaný druh udělá seznam neúplným', () => {
   const { payload, unmatched } = checklistToAvif(cl, { latitude: 49, longitude: 16, name: 'x' }, 1, taxonomy);
   assert.deepEqual(unmatched, ['x00992']);
   assert.equal(payload.type, 'partial');
+});
+
+const PLACE = { latitude: 49, longitude: 16, name: 'x' };
+const sensitive = json('./fixtures/ebird-sensitive.json');
+const convert = (cl, loc = PLACE) => checklistToAvif(cl, loc, 1, taxonomy);
+
+test('skryté druhy: seznam je kompletní až po doplnění všech nebo po potvrzení', () => {
+  const c = convert(sensitive);
+  assert.equal(c.missing, 2);
+  assert.equal(c.payload.type, 'partial');
+  assert.equal(listType(c, { added: 1 }), 'partial');
+  assert.equal(listType(c, { added: 2 }), 'complete');
+  assert.equal(listType(c, { confirmed: true }), 'complete');
+  // co nenahlásil jako kompletní pozorovatel, kompletní nebude ani po potvrzení
+  for (const change of [{ allObsReported: false }, { protocolId: 'P20' }]) assert.equal(listType(convert({ ...sensitive, ...change }), { added: 2, confirmed: true }), 'partial');
+});
+
+test('checklist bez skrytých druhů je kompletní', () => {
+  const c = convert(checklist);
+  assert.equal(c.missing, 0);
+  assert.equal(c.payload.type, 'complete');
+});
+
+test('viditelné druhy se počítají jako v eBirdu', () => {
+  const missing = (numSpecies, ...codes) => missingSpecies({ numSpecies, obs: codes.map((speciesCode) => ({ speciesCode })) }, taxonomy);
+  assert.equal(missing(2, 'gragoo', 'gragoo2'), 1); // druh a jeho poddruh
+  assert.equal(missing(1, 'gragoo', 'anser1', 'y00743', 'x00992'), 0); // spuh, slash, hybrid
+  assert.equal(missing(1, 'anser1', 'y00743', 'x00992'), 1);
+  assert.equal(taxonomy.e2a.ostric2, undefined);
+  assert.equal(missing(1, 'ostric2'), 0); // nespárovaný druh je vidět
+  assert.equal(missing(1, 'neznamy'), 1);
+  assert.equal(missing(1, 'gragoo', 'mutswa'), 0); // nikdy záporné
+});
+
+test('platí vyšší numSpecies z checklistu a denního přehledu', () => {
+  assert.equal(convert(sensitive, { ...PLACE, numSpecies: 5 }).missing, 3);
+  assert.equal(convert(sensitive, { ...PLACE, numSpecies: 2 }).missing, 2);
+  assert.equal(convert({ ...sensitive, numSpecies: undefined }, { ...PLACE, numSpecies: 3 }).missing, 1);
+});
+
+test('bez numSpecies není seznam kompletní, dokud to uživatel nepotvrdí', () => {
+  const c = convert({ ...sensitive, numSpecies: undefined });
+  assert.equal(c.missing, null);
+  assert.equal(c.payload.type, 'partial');
+  assert.equal(listType(c, { added: 5 }), 'partial');
+  assert.equal(listType(c, { confirmed: true }), 'complete');
+});
+
+test('doplnit jde jen druh, který v seznamu ještě není', () => {
+  const addable = addableSpecies(taxonomy);
+  const { items } = convert(sensitive).payload;
+  for (const name of ['tetřev hlušec', 'raroh velký']) assert.equal(isListed(addable.get(name), items, sensitive, taxonomy), false, name);
+  assert.equal(isListed(addable.get('husa velká'), items, sensitive, taxonomy), true);
+  assert.equal(isListed(addable.get('raroh velký'), [...items, { taxonId: addable.get('raroh velký') }], sensitive, taxonomy), true);
+  assert.equal(addable.get('kachna domácí'), undefined);
+  assert.equal(addable.get('sokol'), undefined); // rod
 });
 
 test('AVIF seznam → CSV pro eBird', () => {

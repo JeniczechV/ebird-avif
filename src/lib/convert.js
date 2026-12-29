@@ -31,13 +31,53 @@ export function convertCount(howManyStr) {
 }
 const isPresentOnly = (howManyStr) => String(howManyStr ?? '').trim().toUpperCase() === 'X';
 
+// ---------- skryté citlivé druhy ----------
+
+// Různé druhy, které checklist ukazuje, tak jak je počítá eBird: poddruh a jeho druh jednou, „sp.“, dvojice
+// a hybridy vůbec. Neznámý kód se nepočítá, zbytečné upozornění je lepší než přehlédnutý druh.
+export const visibleSpecies = (obs, taxonomy) => new Set((obs || []).map((o) => taxonomy.species[o.speciesCode]).filter(Boolean));
+
+/**
+ * Kolik druhů eBird v checklistu skryl. Citlivé druhy přes API nevydá, ale do `numSpecies` je započítá.
+ * @param feedNumSpecies `numSpecies` z denního přehledu, když ho známe; platí vyšší z obou hodnot
+ * @returns {number|null} null = počet druhů chybí, nejde ověřit
+ */
+export function missingSpecies(checklist, taxonomy, feedNumSpecies) {
+  const totals = [checklist.numSpecies, feedNumSpecies].filter(Number.isInteger);
+  if (!totals.length) return null;
+  return Math.max(0, Math.max(...totals) - visibleSpecies(checklist.obs, taxonomy).size);
+}
+
+// Taxony AVIFu, které jde doplnit jako skrytý druh: české jméno malými písmeny → taxonId.
+// Rody, dvojice a domácí formy v nabídce nejsou, eBird je jako druh nepočítá.
+export function addableSpecies(taxonomy) {
+  const ids = Object.keys(taxonomy.avif).filter((id) => taxonomy.species[taxonomy.a2e[id]]);
+  return new Map(ids.map((id) => [taxonomy.avif[id][0].toLowerCase(), Number(id)]));
+}
+
+// Je druh v seznamu už vidět, nebo ho uživatel doplnil? Poddruh se bere jako jeho druh.
+export function isListed(taxonId, items, checklist, taxonomy) {
+  const speciesOf = (id) => taxonomy.species[taxonomy.a2e[id]];
+  const code = speciesOf(taxonId);
+  return visibleSpecies(checklist.obs, taxonomy).has(code) || items.some((it) => it.taxonId === taxonId || speciesOf(it.taxonId) === code);
+}
+
+/**
+ * Typ seznamu v AVIFu. Kompletní je, jen když ho tak uvedl pozorovatel (`allReported`) a žádný druh nechybí.
+ * @param added kolik skrytých druhů uživatel doplnil
+ * @param confirmed uživatel potvrdil, že nic nechybí
+ */
+export const listType = ({ allReported, missing }, { added = 0, confirmed = false } = {}) =>
+  allReported && (confirmed || (missing !== null && added >= missing)) ? 'complete' : 'partial';
+
 /**
  * eBird checklist → tělo požadavku POST /list v AVIFu.
  * @param checklist odpověď /product/checklist/view/{subId}
- * @param loc lokalita {name, latitude, longitude}
+ * @param loc lokalita {name, latitude, longitude, numSpecies}; `numSpecies` jen z denního přehledu
  * @param municipalityPartId z reversegeocode
  * @param taxonomy data/taxonomy.json
- * @returns {{payload, presentOnly: number[], unmatched: string[], skippedCount: number}}
+ * @returns {{payload, presentOnly: number[], unmatched: string[], skippedCount: number, allReported: boolean, missing: number|null}}
+ * `allReported` = nahlášené všechny druhy, žádný nespárovaný a nejde o příležitostné pozorování; `missing` viz missingSpecies
  */
 export function checklistToAvif(checklist, loc, municipalityPartId, taxonomy, version = '') {
   const [date, time] = checklist.obsDt.split(' ');
@@ -63,10 +103,11 @@ export function checklistToAvif(checklist, loc, municipalityPartId, taxonomy, ve
     items.push(item);
   }
 
-  const complete = checklist.allObsReported && checklist.protocolId !== INCIDENTAL && unmatched.length === 0;
+  const allReported = Boolean(checklist.allObsReported) && checklist.protocolId !== INCIDENTAL && unmatched.length === 0;
+  const missing = missingSpecies(checklist, taxonomy, loc.numSpecies);
   const distanceKm = checklist.effortDistanceKm;
   const payload = {
-    type: complete ? 'complete' : 'partial',
+    type: listType({ allReported, missing }),
     observationMode: checklist.protocolId === STATIONARY ? 'point' : 'area',
     date,
     ...(timeStart && { timeStart }),
@@ -81,7 +122,7 @@ export function checklistToAvif(checklist, loc, municipalityPartId, taxonomy, ve
     source: SOURCE,
     sourceVersion: version,
   };
-  return { payload, presentOnly, unmatched, skippedCount };
+  return { payload, presentOnly, unmatched, skippedCount, allReported, missing };
 }
 
 // ---------- ochrana proti duplicitám ----------

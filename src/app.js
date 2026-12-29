@@ -1,6 +1,6 @@
 import { createEbird } from './lib/ebird.js';
 import { login, createAvif, reverseGeocode } from './lib/avif.js';
-import { checklistToAvif, avifListToEbirdRows, rowsToCsv, parseChecklistIds, checklistUrl, isValidAvifCount, transferredFromLists, daysToCover } from './lib/convert.js';
+import { checklistToAvif, avifListToEbirdRows, rowsToCsv, parseChecklistIds, checklistUrl, isValidAvifCount, transferredFromLists, daysToCover, addableSpecies, isListed, listType } from './lib/convert.js';
 import {
   getSettings, saveSettings, saveAccount, newAvifSession, isAvifSession, saveAvifTokens, hasConsent, requireConsent, giveConsent, revokeConsent, ConsentError,
   getTransferred, markTransferred, addTransferred, unmarkTransferred, getExported, markExported,
@@ -15,6 +15,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmtDate = (iso) => new Date(iso.slice(0, 10) + 'T12:00:00').toLocaleDateString('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric' });
 
 let taxonomy;
+let addable; // české jméno druhu malými písmeny → taxonId, pro doplnění skrytých druhů
 let settings = {};
 
 // Chyba, se kterou si uživatel poradí sám (nenabízí se k nahlášení)
@@ -192,7 +193,9 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 // Připravené checklisty: subId → { checklist, loc, unit, conversion, error, reportable, byName, author, selected, open, all, invalid }
 // `byName` = nalezeno jen podle zobrazovaného jména v eBirdu, autora nelze ověřit, proto není předvybrané.
 // `open` = karta ukazuje druhy, `all` = všechny, ne jen prvních SPECIES_PREVIEW,
-// `invalid` = index druhu → neplatný zápis počtu, který zatím není v `conversion`.
+// `invalid` = položka seznamu → neplatný zápis počtu, který zatím není v `conversion`.
+// `added` = položky, které uživatel doplnil místo skrytých druhů, `confirmed` = potvrdil, že nic nechybí,
+// `draft` = rozepsaná pole karty podle jména, `addError` = proč druh nejde přidat. Do úložiště se nic z toho neukládá.
 let prepared = new Map();
 let transferred = {}; // kopie z úložiště pro vykreslení, čte se znovu před každým odesláním
 let busy = false;
@@ -202,6 +205,12 @@ const isSendable = (subId) => {
   const p = prepared.get(subId);
   return Boolean(p.conversion && !p.error && !transferred[subId]);
 };
+// Kolik druhů eBird skryl a uživatel je zatím nedoplnil; null = nejde ověřit
+const stillMissing = (p) => (p.confirmed ? 0 : p.conversion.missing === null ? null : Math.max(0, p.conversion.missing - p.added.length));
+function updateType(p) {
+  p.conversion.payload.type = listType(p.conversion, { added: p.added.length, confirmed: p.confirmed });
+}
+
 const selectedIds = () => [...prepared.keys()].filter((subId) => prepared.get(subId).selected && isSendable(subId));
 
 // Během hledání a odesílání nejde spustit další. Fokus se pak vrátí na tlačítko, které akci spustilo.
@@ -251,7 +260,7 @@ async function loadChecklists(entries) {
   let i = 0;
   for (const { subId, loc, byName = false, author } of entries) {
     setStatus(status, `Načítám checklist ${++i} z ${entries.length}…`);
-    const p = { loc, byName, selected: !byName, invalid: new Map() };
+    const p = { loc, byName, selected: !byName, invalid: new Map(), added: [], confirmed: false, draft: {} };
     try {
       await prepare(p, ebird, subId);
     } catch (e) {
@@ -260,7 +269,7 @@ async function loadChecklists(entries) {
       p.reportable = isReportable(e);
     }
     p.author = p.checklist?.userDisplayName || author;
-    p.open = i === 1 || Boolean(p.conversion?.presentOnly.length);
+    p.open = i === 1 || Boolean(p.conversion && (p.conversion.presentOnly.length || stillMissing(p) !== 0));
     prepared.set(subId, p);
   }
   // Co už v AVIFu je, se pozná i po přeinstalaci nebo na jiném počítači. Před odesláním se to ověří znovu.
@@ -284,19 +293,49 @@ const BY_NAME_HINT = `<p class="notice">Checklisty nalezené podle jména nejsou
   a stejné jméno může mít víc lidí. Zaškrtni jen ty, u kterých jsi autor(ka) ty. Spolehlivější je vložit odkazy
   na vlastní checklisty přes <strong>Vložit odkazy</strong>.</p>`;
 
+const COUNT_HELP = 'Např. 35, min 300, max 20, cca 250, 120-150. Prázdné pole = bez počtu.';
 const shortTime = (t) => t.replace(/^0/, '');
+
+// Doplněné druhy jsou v náhledu první, ať jsou vidět i u dlouhého seznamu
+const shownItems = (p) => [...p.added, ...p.conversion.payload.items.filter((it) => !p.added.includes(it))];
+
+const draftValue = (p, name) => esc(p.draft[name] || '');
+
+// Upozornění na druhy, které eBird skryl, s formulářem k doplnění
+function missingHtml(subId, p) {
+  const n = stillMissing(p);
+  if (n === 0) return '';
+  const text = n === null
+    ? 'Nejde ověřit, jestli eBird některé druhy neskryl. Porovnej seznam s checklistem v eBirdu.'
+    : `<strong>${p.added.length ? `Ještě chybí ${countSpecies(n)}.` : `eBird skryl ${countSpecies(n)}.`}</strong>
+      Citlivé druhy eBird jiným aplikacím nevydá. Doplň ${n === 1 ? 'ho' : 'je'}, jinak se seznam uloží jako částečný.`;
+  const errorId = `add-error-${esc(subId)}`;
+  const invalid = (field) => (p.addError?.field === field ? `class="invalid" aria-invalid="true" aria-describedby="${errorId}"` : '');
+  return `<div class="notice">
+    <p>${text}</p>
+    <form class="inline-form add-species" novalidate>
+      <label class="wide">Doplnit druh<input name="species" list="species-names" autocomplete="off" placeholder="začni psát české jméno" value="${draftValue(p, 'species')}" ${invalid('species')}></label>
+      <label>Počet<input name="count" autocomplete="off" placeholder="–" title="${COUNT_HELP}" value="${draftValue(p, 'count')}" ${invalid('count')}></label>
+      <button>Přidat</button>
+    </form>
+    ${p.addError ? `<p class="failure" id="${errorId}" role="alert">${esc(p.addError.text)}</p>` : ''}
+    <button class="link nothing-missing">Nic nechybí</button>
+  </div>`;
+}
 
 function speciesHtml(subId, p) {
   const { payload, presentOnly, unmatched } = p.conversion;
   const total = payload.items.length;
   if (!p.open) return `<button class="more" aria-expanded="false">Zobrazit druhy</button>`;
   const sendable = isSendable(subId);
-  const rows = payload.items.slice(0, p.all ? total : SPECIES_PREVIEW).map((it, i) => {
+  const rows = shownItems(p).slice(0, p.all ? total : SPECIES_PREVIEW).map((it) => {
     const name = esc(taxonomy.avif[it.taxonId]?.[0]);
     if (!sendable) return `<li><div><span>${name}</span><span>${esc(it.count || '')}</span></div></li>`;
-    const invalid = p.invalid.has(i);
-    return `<li><label><span>${name}</span><input class="count ${invalid ? 'invalid' : ''}" ${invalid ? 'aria-invalid="true"' : ''} data-i="${i}"
-      value="${esc(invalid ? p.invalid.get(i) : it.count || '')}" placeholder="–" aria-label="Počet: ${name}" title="Např. 35, min 300, max 20, cca 250, 120-150. Prázdné pole = bez počtu."></label></li>`;
+    const invalid = p.invalid.has(it);
+    const i = payload.items.indexOf(it);
+    const remove = p.added.includes(it) ? `<button class="remove" data-i="${i}" aria-label="Odebrat: ${name}" title="Odebrat doplněný druh"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5L19 19M19 5L5 19"/></svg></button>` : '';
+    return `<li ${remove ? 'class="added"' : ''}><label><span>${name}</span><input class="count ${invalid ? 'invalid' : ''}" ${invalid ? 'aria-invalid="true"' : ''} data-i="${i}"
+      value="${esc(invalid ? p.invalid.get(it) : it.count || '')}" placeholder="–" aria-label="Počet: ${name}" title="${COUNT_HELP}"></label>${remove}</li>`;
   });
   const missing = unmatched.map((code) => `<li class="unmatched"><div>${esc(code)} – nemá protějšek v AVIFu, doplň ručně</div></li>`);
   const hint = sendable
@@ -304,7 +343,7 @@ function speciesHtml(subId, p) {
     : '';
   const rest = p.all ? 0 : Math.max(0, total - SPECIES_PREVIEW);
   const more = rest ? `Zobrazit ${plural(rest, 'další', 'další', 'dalších')} ${countSpecies(rest)}` : 'Skrýt druhy';
-  return `<ul class="species">${rows.join('')}${missing.join('')}</ul>${hint}<button class="more" aria-expanded="true">${more}</button>`;
+  return `${sendable ? missingHtml(subId, p) : ''}<ul class="species">${rows.join('')}${missing.join('')}</ul>${hint}<button class="more" aria-expanded="true">${more}</button>`;
 }
 
 function cardHtml(subId) {
@@ -370,6 +409,8 @@ $('#checklists').addEventListener('change', (ev) => {
 
 // Úprava počtu před odesláním (prázdné pole = bez počtu)
 $('#checklists').addEventListener('input', (ev) => {
+  // Rozepsaná pole formulářů si pamatujeme, aby přežila překreslení karty
+  if (ev.target.form) prepared.get(ev.target.closest('.card').dataset.sub).draft[ev.target.name] = ev.target.value;
   if (!ev.target.classList.contains('count')) return;
   const input = ev.target;
   const i = Number(input.dataset.i);
@@ -379,10 +420,48 @@ $('#checklists').addEventListener('input', (ev) => {
   const valid = value === '' || isValidAvifCount(value);
   input.classList.toggle('invalid', !valid);
   input.setAttribute('aria-invalid', String(!valid));
-  if (!valid) return p.invalid.set(i, input.value);
-  p.invalid.delete(i);
+  if (!valid) return p.invalid.set(item, input.value);
+  p.invalid.delete(item);
   if (value) item.count = value;
   else delete item.count;
+});
+
+// Doplnění druhu, který eBird skryl
+function addSpecies(subId, p) {
+  const { items } = p.conversion.payload;
+  const taxonId = addable.get((p.draft.species || '').trim().toLowerCase());
+  const count = (p.draft.count || '').trim();
+  p.addError = !taxonId ? { field: 'species', text: 'Vyber druh z nabídky českých jmen.' }
+    : isListed(taxonId, items, p.checklist, taxonomy) ? { field: 'species', text: 'Tenhle druh už v seznamu je.' }
+      : count && !isValidAvifCount(count) ? { field: 'count', text: 'Oprav počet. AVIF bere např. 35, min 300, cca 250, 120-150.' }
+        : null;
+  if (!p.addError) {
+    const item = { taxonId, ...(count && { count }) };
+    items.push(item);
+    p.added.push(item);
+    Object.assign(p.draft, { species: '', count: '' });
+    updateType(p);
+  }
+  renderCard(subId);
+  const card = cardOf(subId);
+  (card.querySelector(`.add-species [name=${p.addError?.field || 'species'}]`) || card.querySelector('.added .count')).focus();
+}
+
+function removeSpecies(subId, p, item) {
+  const { items } = p.conversion.payload;
+  items.splice(items.indexOf(item), 1);
+  p.added.splice(p.added.indexOf(item), 1);
+  p.invalid.delete(item);
+  updateType(p);
+  renderCard(subId);
+  (cardOf(subId).querySelector('.add-species [name=species], .remove') || cardOf(subId).querySelector('.more')).focus();
+}
+
+$('#checklists').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  if (busy) return;
+  const subId = ev.target.closest('.card').dataset.sub;
+  if (ev.target.classList.contains('add-species')) addSpecies(subId, prepared.get(subId));
 });
 
 $('#checklists').addEventListener('click', async (ev) => {
@@ -401,7 +480,16 @@ $('#checklists').addEventListener('click', async (ev) => {
     const next = hasRest ? cardOf(subId).querySelectorAll('.species li')[SPECIES_PREVIEW]?.querySelector('input') : null;
     return (next || cardOf(subId).querySelector('.more')).focus();
   }
-  if (!btn.classList.contains('resend') || busy) return;
+  if (busy) return;
+  if (btn.classList.contains('remove')) return removeSpecies(subId, p, p.conversion.payload.items[btn.dataset.i]);
+  if (btn.classList.contains('nothing-missing')) {
+    if (!confirm('Opravdu v seznamu žádný druh nechybí? Porovnej ho s checklistem v eBirdu.')) return;
+    p.confirmed = true;
+    updateType(p);
+    renderCard(subId);
+    return cardOf(subId).querySelector('.count, .more').focus();
+  }
+  if (!btn.classList.contains('resend')) return;
   if (!confirm('Opravdu přenést znovu? Použij, jen když jsi seznam v AVIFu smazal(a).')) return;
   await unmarkTransferred(subId);
   p.selected = true;
@@ -427,7 +515,7 @@ $('#find').addEventListener('click', () => whileBusy($('#find'), async () => {
       setStatus(status, `Hledám checklisty: den ${i} z ${total} (${fmtDate(date)})…`));
     await loadChecklists(found.map((f) => ({
       subId: f.subId,
-      loc: { name: f.loc.name, latitude: f.loc.latitude, longitude: f.loc.longitude, countryCode: f.loc.countryCode },
+      loc: { name: f.loc.name, latitude: f.loc.latitude, longitude: f.loc.longitude, countryCode: f.loc.countryCode, numSpecies: f.numSpecies },
       byName: f.matchedBy === 'name',
       author: f.userDisplayName,
     })));
@@ -459,7 +547,7 @@ $('#send').addEventListener('click', async () => {
     for (const subId of invalid) {
       const p = prepared.get(subId);
       p.open = true;
-      p.all ||= Math.max(...p.invalid.keys()) >= SPECIES_PREVIEW;
+      p.all ||= shownItems(p).findLastIndex((it) => p.invalid.has(it)) >= SPECIES_PREVIEW;
       renderCard(subId);
     }
     setStatus(status, `Oprav počty označené červeně (${invalid.join(', ')}). AVIF bere např. 35, min 300, cca 250, 120-150.`, 'error');
@@ -470,8 +558,15 @@ $('#send').addEventListener('click', async () => {
   const byNameWarn = byName.length
     ? `\n\n${byName.length} z nich bylo nalezeno jen podle jména v eBirdu (${byName.join(', ')}). Odesílej je, jen pokud jsou opravdu tvoje – do AVIFu se zapíšou jako tvoje pozorování.`
     : '';
+  const count = (test) => selected.filter((subId) => test(stillMissing(prepared.get(subId)))).length;
+  const incomplete = count((n) => n > 0);
+  const unknown = count((n) => n === null);
+  const missingWarn = [
+    incomplete && `U ${incomplete} z vybraných seznamů stále chybí druhy, které eBird skryl.`,
+    unknown && `U ${unknown} z vybraných seznamů nejde ověřit, jestli eBird některé druhy neskryl.`,
+  ].filter(Boolean).map((t) => `\n\n${t} ${t.startsWith('U 1 ') ? 'Uloží se jako částečný.' : 'Uloží se jako částečné.'}`).join('');
   const tooOldWarn = daysToCover(checklists.map((c) => c.obsDt)).complete ? '' : '\n\nU checklistů starších než 27 let nejde ověřit, jestli už v AVIFu nejsou.';
-  if (!confirm(`Odeslat ${countLists(selected.length)} do AVIFu? Budou veřejně viditelné podle nastavení tvého účtu.${byNameWarn}${tooOldWarn}`)) return;
+  if (!confirm(`Odeslat ${countLists(selected.length)} do AVIFu? Budou veřejně viditelné podle nastavení tvého účtu.${missingWarn}${byNameWarn}${tooOldWarn}`)) return;
   await whileBusy($('#send'), () => send(status, selected, checklists));
   status.scrollIntoView({ block: 'center' }); // výsledek je nad seznamem, u dlouhého by nebyl vidět
 });
@@ -649,6 +744,8 @@ $('#version').textContent = `Verze ${VERSION}`;
 
 (async () => {
   taxonomy = await fetch(chrome.runtime.getURL('data/taxonomy.json')).then((r) => r.json());
+  addable = addableSpecies(taxonomy);
+  $('#species-names').append(...[...addable.values()].map((id) => taxonomy.avif[id][0]).sort((a, b) => a.localeCompare(b, 'cs')).map((value) => Object.assign(document.createElement('option'), { value })));
   settings = await getSettings();
   renderAccounts();
   const ready = settings.ebirdKey && settings.avifTokens;

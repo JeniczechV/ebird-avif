@@ -102,7 +102,7 @@ export function createEbird(apiKey, fetchFn = consentFetch, { sleep = wait } = {
       const region = checklist.subnational1Code;
       if (region) {
         const found = (await feed(region, date)).find((c) => c.subId === checklist.subId);
-        if (found) return { name: found.loc.name, latitude: found.loc.latitude, longitude: found.loc.longitude, countryCode: found.loc.countryCode };
+        if (found) return { name: found.loc.name, latitude: found.loc.latitude, longitude: found.loc.longitude, countryCode: found.loc.countryCode, numSpecies: found.numSpecies };
       }
       try {
         const h = await get(`/ref/hotspot/info/${checklist.locId}`);
