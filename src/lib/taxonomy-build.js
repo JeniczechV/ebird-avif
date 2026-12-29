@@ -25,10 +25,20 @@ export const OVERRIDES = {
   y00386: 567, // Larus cachinnans/argentatus/michahellis → racek stříbř./běloh./středom.
   purswa2: 10214, // Porphyrio madagascariensis → slípka africká
   gragoo1: 10158, // Anser anser (Domestic type) → husa domácí
+  spofly1: 788, // Muscicapa striata/tyrrhenica → lejsek šedý
+  // eBird je v roce 2026 přesunul do jiných rodů, AVIF zůstal u původních jmen
+  winwre4: 716, // Nannus troglodytes → střízlík obecný
+  reebun: 895, // Schoeniclus schoeniclus → strnad rákosní
+  yebbun: 894, // Schoeniclus aureolus → strnad obojkový
+  litbun: 10010, // Schoeniclus pusillus → strnad malinký
+  rusbun: 10146, // Schoeniclus rusticus → strnad tajgový
+  rehbun1: 896, // Melophus bruniceps → strnad hnědohlavý
+  blhbun1: 897, // Melophus melanocephalus → strnad černohlavý
 };
 
 // Ruční výjimky pro opačný směr: AVIF taxonId → eBird speciesCode
 export const REVERSE_OVERRIDES = {
+  888: 'emberi1', // strnad (rod Emberiza) → Emberizidae sp.
   869: 'redpol1', // čečetka zimní/tmavá → Redpoll
   10309: 'tunbeg1', // husa tundrová ssp. rossicus → Tundra Bean-Goose
 };
@@ -50,6 +60,13 @@ function candidates(e) {
   if (e.category === 'spuh') out.push(sci.replace(/ sp\.$/, '')); // „Larus sp.“ → rod „Larus“
   if (e.category === 'domestic') out.push(sci.replace(/ \(.*\)$/, '') + ' f. domestica');
   return out.map(norm);
+}
+
+// Jako který druh eBird taxon počítá do `numSpecies`: druh sám za sebe, poddruh a forma za svůj druh (`reportAs`).
+// Co se jako druh nepočítá (`spuh`, `slash`, `hybrid`) nebo co není jisté (domácí a nepopsané formy), vrací null.
+export function countedSpecies(e) {
+  if (e.category === 'species') return e.speciesCode;
+  return ['issf', 'form', 'intergrade'].includes(e.category) ? e.reportAs || null : null;
 }
 
 export function buildTaxonomy(ebird, avif) {
@@ -96,6 +113,13 @@ export function buildTaxonomy(ebird, avif) {
     avifNames[id] = [t.name.cs, t.name.la];
   }
 
+  // Všechny kódy eBirdu, i ty bez protějšku v AVIFu: nespárovaný druh nesmí vypadat jako skrytý
+  const species = {};
+  for (const e of ebird) {
+    const code = countedSpecies(e);
+    if (code) species[e.speciesCode] = code;
+  }
+
   const unmatched = avif.filter((t) => t.genusId && t.classId === 254 && !t.isHybrid && !a2e[t.id]);
-  return { table: { e2a, a2e, ebird: ebirdNames, avif: avifNames }, unmatched };
+  return { table: { e2a, a2e, ebird: ebirdNames, avif: avifNames, species }, unmatched };
 }
