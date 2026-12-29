@@ -85,7 +85,9 @@ Když máš rozšíření otevřené ve víc kartách, odhlášení nebo přihl�
 2. Nejspolehlivější je vložit odkazy na vlastní checklisty přes **Vložit odkazy** a kliknout na **Načíst**. Vlož odkaz typu `https://ebird.org/checklist/S123456789`, jde jich vložit víc najednou. Takto načtené checklisty jsou předem vybrané.
    - Druhá možnost: vyber období (3 až 30 dní zpátky) a klikni na **Najít**. Rozšíření projde checklisty z Česka a vypíše ty, u kterých se jméno autora shoduje s tvým. Protože stejné jméno může mít víc lidí, takto nalezené checklisty **nejsou předem vybrané** a u každého je napsaný autor. Zaškrtni jen ty, které jsou opravdu tvoje (odkaz na checklist v eBirdu je u každého).
 3. U každého checklistu uvidíš datum, lokalitu, obec, autora v eBirdu, počet druhů a jestli půjde o kompletní, nebo částečný seznam. V kartě vidíš česká jména druhů a počty, přesně jak se uloží do AVIFu. Sbalenou kartu otevřeš přes **Zobrazit druhy**, u delších seznamů klikni ještě na **Zobrazit dalších N druhů**.
-   - Druhy, které máš v eBirdu jako „X“ (bez počtu), se uloží jako „min 1“.
+   - Druhy, které máš v eBirdu jako „X“ (bez počtu), mají prázdné políčko a uloží se bez počtu.
+   - Když eBird některé druhy skryl, karta na to upozorní a nabídne jejich doplnění. Víc v otázce [Přenesou se i citlivé druhy?](#časté-otázky-a-potíže)
+   - Když eBird k checklistu neposkytl polohu, zadej v kartě souřadnice, nebo to zkus později přes **Zkusit znovu**. Bez polohy checklist nejde vybrat.
    - Počet můžeš v náhledu před odesláním upravit u každého druhu, třeba na `min 300`, `max 20`, `cca 250` nebo `120-150`. Když políčko vymažeš, druh se uloží bez počtu. Úprava se projeví jen v AVIFu, checklist v eBirdu se nezmění. Nepovolený zápis se označí červeně a seznam se neodešle, dokud ho neopravíš.
 4. Zaškrtni checklisty, které chceš přenést. Ty, které už v AVIFu jsou, mají štítek **V AVIFu** a zaškrtnout nejdou. Pokud vybereš checklisty nalezené jen podle jména, potvrzení odeslání na to upozorní.
 5. Klikni na oranžové tlačítko **Odeslat N seznamů do AVIFu** a potvrď. Přelet těsně předtím ověří, co už v AVIFu je. Když se to nepodaří, nic neodešle.
@@ -98,7 +100,7 @@ Po odeslání se u checklistu objeví štítek **V AVIFu**. Klikem na něj otev�
 |---|---|
 | **V AVIFu** | už přeneseno, podruhé se neodešle. **Přenést znovu** použij jen tehdy, když jsi seznam v AVIFu smazal(a). Pokud tam pořád je, Přelet ho znovu neodešle. |
 | **N druhů nespárováno** | některé druhy nemají v AVIFu protějšek (typicky hybridy). Zbytek se přenese jako částečný seznam, chybějící druhy doplň v AVIFu ručně. |
-| **Nelze přenést** | checklist je mimo Česko, nebo se nepodařilo zjistit lokalitu. Důvod je napsaný hned vedle. |
+| **Nelze přenést** | checklist je mimo Česko, nebo se ho nepodařilo načíst. Důvod je napsaný hned vedle. |
 
 ## Přenos z AVIFu do eBirdu
 
@@ -121,12 +123,12 @@ eBird neumožňuje aplikacím zapisovat data přímo. Rozšíření proto připr
 |---|---|
 | datum a čas začátku | datum, čas od |
 | délka pozorování | čas do |
-| „Hlásíte všechny druhy?“ ano | kompletní seznam |
-| příležitostné pozorování, nebo některý druh nespárován | částečný seznam |
+| „Hlásíte všechny druhy?“ ano | kompletní seznam, jen když nechybí žádný druh |
+| příležitostné pozorování, některý druh nespárován, nebo skrytý a nedoplněný | částečný seznam |
 | stacionární protokol | režim „bod“, jinak „oblast“ |
 | lokalita | souřadnice a název lokality, obec se určí podle souřadnic |
 | ušlá vzdálenost, počet pozorovatelů | ušlá vzdálenost, počet pozorovatelů |
-| počet | počet; „X“ (přítomen, bez počtu) se uloží jako „min 1“; v náhledu jde každý počet upravit |
+| počet | počet; „X“ (přítomen, bez počtu) se uloží bez počtu; v náhledu jde každý počet upravit |
 | — | poznámka „Převedeno z eBirdu“ s odkazem na checklist |
 
 Nepřenáší se: komentáře k druhům a k checklistu, fotky a zvukové nahrávky, věk a pohlaví, hnízdní kódy. eBird je aplikacím nezpřístupňuje. Doplnit je můžeš v AVIFu ručně.
@@ -140,7 +142,7 @@ Nepřenáší se: komentáře k druhům a k checklistu, fotky a zvukové nahráv
 | seznam bez času | příležitostné pozorování |
 | ušlá vzdálenost | protokol „Traveling“ se vzdáleností, jinak „Stationary“ |
 | počet „35“, „cca 40“, „min 12“ | 35, 40, 12 |
-| „min 1“, rozpětí nebo „max“ | X (přítomen) |
+| prázdný počet, „min 1“, rozpětí nebo „max“ | X (přítomen) |
 | poznámky | komentáře, plus odkaz na seznam v AVIFu |
 
 ### Druhy
@@ -152,7 +154,11 @@ Rozšíření páruje druhy podle latinských jmen. Kde se taxonomie eBirdu a AV
 **Rozšíření nenašlo můj checklist.**
 - Zkontroluj, že máš v záložce **Propojení účtů** jméno přesně jako u checklistů v eBirdu, včetně diakritiky.
 - Hledají se jen checklisty z Česka. AVIF jiné nepřijímá.
-- Checklist načteš vždy i vložením odkazu na něj.
+- Nový checklist se v hledání může objevit až později, eBird ho do denního přehledu nejspíš zařazuje se zpožděním.
+- Checklist načteš i vložením odkazu na něj. Pokud k němu eBird zatím neposkytl polohu, zadej v kartě souřadnice ručně (třeba `48.8277, 16.9853`), nebo to zkus později přes **Zkusit znovu**.
+
+**Přenesou se i citlivé druhy?**
+Samy ne. Citlivé druhy (třeba tetřeva hlušce nebo raroha velkého) eBird jiným aplikacím nevydává, ani když jde o tvůj checklist. Přelet ale podle celkového počtu druhů pozná, že něco chybí, a nabídne ti doplnění. Bez doplnění se seznam uloží jako částečný. Když jsi seznam přenesl(a) verzí 1.1.0 nebo starší a citlivý druh v něm byl, zkontroluj ho v AVIFu: druh v něm chybí a seznam může být označený jako kompletní.
 
 **Rozšíření píše „eBird odmítl API klíč“.**
 Klíč je zkopírovaný špatně (chybí znak, mezera navíc), nebo byl zrušen. Na [ebird.org/api/keygen](https://ebird.org/api/keygen) si ho zobraz znovu a vlož ho celý.
@@ -217,6 +223,9 @@ npm run zip         # balíček pro Chrome Web Store
 
 Technické poznámky:
 - Detail checklistu v eBird API neobsahuje souřadnice. Rozšíření je proto hledá v denním přehledu checklistů kraje, u hotspotů záložně v jejich detailu.
+- Když polohu nemá přehled ani detail hotspotu, vyhodí klient `NoLocationError` a karta nabídne ruční souřadnice. Chyby sítě, klíče a serveru zůstávají chybami.
+- Citlivé druhy eBird API v poli `obs` vynechá, ale do `numSpecies` je započítá. Rozdíl mezi `numSpecies` (vyšší hodnota z detailu a denního přehledu) a počtem viditelných druhů je počet skrytých druhů. Když `numSpecies` chybí, úplnost nejde ověřit.
+- `species` v `data/taxonomy.json` říká, jako který druh se kód eBirdu počítá: poddruhy a formy podle `reportAs` jako jejich druh. Kódy, které se jako druh nepočítají (`spuh`, `slash`, `hybrid`) nebo u kterých to není jisté (domácí formy), v něm nejsou. Obsahuje i druhy bez protějšku v AVIFu, aby nevypadaly jako skryté.
 - Vlastní checklisty eBird API nevypisuje. Hledají se v denních přehledech za ČR podle zobrazovaného jména, které přehled jako jediný údaj o autorovi obsahuje. Shoda podle jména není ověření autora, proto se takové výsledky předem nevybírají. Když přehled narazí na strop 200 checklistů za den, rozšíření se ptá po krajích.
 - Přihlášení k AVIFu má v úložišti svou verzi (`avifSession`). Klient AVIFu ji ověřuje před každým požadavkem a obnovený token uloží jen pod verzí, se kterou začal, takže starší karta nemůže jednat ani ukládat tokeny za jiný účet.
 - Klienti eBirdu a AVIFu posílají požadavky přes `consentFetch`, který před každým z nich ověří souhlas v úložišti. Odvolání souhlasu tak zastaví i rozběhnuté hledání a odesílání.
