@@ -1,4 +1,7 @@
 // Klient API AVIFu (https://avif.birds.cz/api/v3/docs/). Přihlášení účtem birds.cz.
+// Výchozí `consentFetch` bez souhlasu uživatele nic neodešle.
+
+import { consentFetch } from './storage.js';
 
 const LOGIN = 'https://login.birds.cz/api/v1';
 const API = 'https://avif.birds.cz/api/v3';
@@ -23,14 +26,14 @@ async function readError(res) {
 }
 
 // Přihlášení jménem a heslem → { access_token, refresh_token }. Heslo se nikam neukládá.
-export async function login(username, password, fetchFn = fetch) {
+export async function login(username, password, fetchFn = consentFetch) {
   const res = await fetchFn(`${LOGIN}/token`, json({ username, password }));
   if (!res.ok) throw new AvifError(res.status === 401 ? 'Špatné jméno nebo heslo k birds.cz.' : await readError(res), res.status);
   return res.json();
 }
 
 // Obec (část obce) podle souřadnic. Veřejné, bez přihlášení.
-export async function reverseGeocode(latitude, longitude, fetchFn = fetch) {
+export async function reverseGeocode(latitude, longitude, fetchFn = consentFetch) {
   const res = await fetchFn(`${PROJECTS}/tools/reversegeocode`, json({ language: 'cs', fields: ['territorialUnit'], coordinates: { latitude, longitude } }));
   if (res.status === 400 || res.status === 404) return null; // mimo ČR
   if (!res.ok) throw new AvifError(`Určení obce selhalo (${res.status}).`, res.status);
@@ -43,7 +46,7 @@ export async function reverseGeocode(latitude, longitude, fetchFn = fetch) {
  * aby se nové tokeny uložily. `check` se zavolá před každým požadavkem i obnovou tokenu
  * a vyhozením chyby je zastaví (např. když se uživatel mezitím odhlásil v jiné kartě).
  */
-export function createAvif(tokens, onTokens, fetchFn = fetch, { check } = {}) {
+export function createAvif(tokens, onTokens, fetchFn = consentFetch, { check } = {}) {
   let current = tokens;
 
   async function refresh() {

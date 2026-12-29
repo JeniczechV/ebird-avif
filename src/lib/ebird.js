@@ -1,4 +1,7 @@
 // Klient eBird API 2.0 (jen čtení). Každý uživatel má vlastní klíč z https://ebird.org/api/keygen.
+// Výchozí `consentFetch` bez souhlasu uživatele nic neodešle.
+
+import { consentFetch } from './storage.js';
 
 const BASE = 'https://api.ebird.org/v2';
 
@@ -12,11 +15,16 @@ const PAUSE_MS = 250;
 const RETRIES = 4;
 const FEED_CACHE_MS = 10 * 60 * 1000;
 
-export class EbirdError extends Error {}
+export class EbirdError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createEbird(apiKey, fetchFn = fetch, { sleep = wait } = {}) {
+export function createEbird(apiKey, fetchFn = consentFetch, { sleep = wait } = {}) {
   let lastCall = 0;
 
   async function get(path) {
@@ -25,14 +33,14 @@ export function createEbird(apiKey, fetchFn = fetch, { sleep = wait } = {}) {
       if (gap > 0) await sleep(gap);
       lastCall = Date.now();
       const res = await fetchFn(BASE + path, { headers: { 'X-eBirdApiToken': apiKey } });
-      if (res.status === 401 || res.status === 403) throw new EbirdError('eBird odmítl API klíč. Zkontroluj ho v nastavení.');
+      if (res.status === 401 || res.status === 403) throw new EbirdError('eBird odmítl API klíč. Zkontroluj ho v nastavení.', res.status);
       if ((res.status === 429 || res.status >= 500) && attempt < RETRIES) {
         const retryAfter = Number(res.headers?.get?.('Retry-After'));
         await sleep(retryAfter > 0 ? retryAfter * 1000 : 2000 * 2 ** attempt); // 2, 4, 8, 16 s
         continue;
       }
-      if (res.status === 429) throw new EbirdError('eBird teď odmítá další dotazy (příliš mnoho najednou). Zkus to za pár minut, případně s kratším obdobím.');
-      if (!res.ok) throw new EbirdError(`eBird vrátil chybu ${res.status} pro ${path}`);
+      if (res.status === 429) throw new EbirdError('eBird teď odmítá další dotazy (příliš mnoho najednou). Zkus to za pár minut, případně s kratším obdobím.', 429);
+      if (!res.ok) throw new EbirdError(`eBird vrátil chybu ${res.status} pro ${path}`, res.status);
       return res.json();
     }
   }
@@ -99,7 +107,8 @@ export function createEbird(apiKey, fetchFn = fetch, { sleep = wait } = {}) {
       try {
         const h = await get(`/ref/hotspot/info/${checklist.locId}`);
         return { name: h.name, latitude: h.latitude, longitude: h.longitude, countryCode: h.countryCode };
-      } catch {
+      } catch (e) {
+        if (e.expected || [401, 403, 429].includes(e.status)) throw e; // odvolaný souhlas, klíč, moc dotazů
         throw new EbirdError(`Nepodařilo se zjistit souřadnice lokality checklistu ${checklist.subId}.`);
       }
     },
