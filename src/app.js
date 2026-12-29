@@ -510,7 +510,7 @@ function addSpecies(subId, p) {
   }
   renderCard(subId);
   const card = cardOf(subId);
-  (card.querySelector(`.add-species [name=${p.addError?.field || 'species'}]`) || card.querySelector('.added .count')).focus();
+  (card.querySelector(`.add-species [name=${p.addError?.field || 'species'}]`) || [...card.querySelectorAll('.added .count')].at(-1)).focus();
 }
 
 function removeSpecies(subId, p, item) {
