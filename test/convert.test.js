@@ -20,7 +20,7 @@ test('formáty počtu pro AVIF', () => {
 
 test('počty', () => {
   assert.equal(convertCount('12'), '12');
-  assert.equal(convertCount('X'), 'min 1');
+  assert.equal(convertCount('X'), null); // „X“ se ukládá bez počtu
   assert.equal(convertCount(''), null);
 });
 
@@ -37,15 +37,15 @@ test('eBird checklist → AVIF seznam', () => {
   assert.equal(payload.observersNumber, 2);
   assert.equal(payload.municipalityPartId, 6046370);
   assert.equal(payload.items.length, checklist.obs.length);
-  // „X“ se posílá jako „min 1“, číslo beze změny
+  // „X“ se posílá bez počtu, číslo beze změny
   const swan = payload.items.find((i) => i.taxonId === taxonomy.e2a.mutswa);
   assert.equal(swan.count, '1');
-  assert.equal(payload.items.find((i) => i.taxonId === taxonomy.e2a.gragoo).count, 'min 1');
+  assert.ok(!('count' in payload.items.find((i) => i.taxonId === taxonomy.e2a.gragoo)));
   assert.match(payload.note, /S403294570/);
-  // položky s „X“ jsou označené k upřesnění v náhledu
+  // položky s „X“ jsou označené pro nápovědu v náhledu
   const { presentOnly } = checklistToAvif(checklist, loc, 6046370, taxonomy);
   assert.equal(presentOnly.length, checklist.obs.filter((o) => o.howManyStr === 'X').length);
-  for (const i of presentOnly) assert.equal(payload.items[i].count, 'min 1');
+  for (const i of presentOnly) assert.ok(!('count' in payload.items[i]));
 });
 
 test('nespárovaný druh udělá seznam neúplným', () => {
@@ -66,9 +66,11 @@ test('AVIF seznam → CSV pro eBird', () => {
   assert.equal(rows[0][14], 26);
   assert.equal(rows[0][15], 'Y');
   assert.ok(rowsToCsv(rows).endsWith('\r\n'));
-  // „min 1“ (eBirdí „X“) se vrací jako „X“, ostatní „min N“ jako N
+  // prázdný počet i „min 1“ (eBirdí „X“ do verze 1.1.0) se vrací jako „X“, ostatní „min N“ jako N
   const one = (count) => avifListToEbirdRows({ ...avifList, items: [{ taxonId: 807, count }] }, '', taxonomy).rows[0][3];
   assert.equal(one('min 1'), 'X');
+  assert.equal(one(undefined), 'X');
+  assert.equal(one(''), 'X');
   assert.equal(one('min 12'), '12');
 });
 

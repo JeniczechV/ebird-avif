@@ -20,18 +20,16 @@ function addMinutes(hhmm, minutes) {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
-// eBird „howManyStr“ → AVIF count. „X“ (přítomen, bez počtu) → „min 1“.
-export const PRESENT_COUNT = 'min 1';
-
 // Formáty počtu, které AVIF přijímá (schema_count v API v3): „35“, „cca 40“, „min 12“, „max 11“, „>5“, „<10“, „12-25“
 const AVIF_COUNT = /^(?:\d{1,7}|cca ?\d{1,7}|(?:min\.?|>) ?\d{1,7}|(?:max\.?|<) ?\d{1,7}|\d{1,7} ?[-–] ?\d{1,7})$/;
 export const isValidAvifCount = (s) => AVIF_COUNT.test(String(s).trim());
 
+// eBird „howManyStr“ → AVIF count. „X“ (přítomen, bez počtu) → null, druh se uloží bez počtu.
 export function convertCount(howManyStr) {
   const s = String(howManyStr ?? '').trim();
-  if (/^\d{1,7}$/.test(s)) return s;
-  return s.toUpperCase() === 'X' ? PRESENT_COUNT : null;
+  return /^\d{1,7}$/.test(s) ? s : null;
 }
+const isPresentOnly = (howManyStr) => String(howManyStr ?? '').trim().toUpperCase() === 'X';
 
 /**
  * eBird checklist → tělo požadavku POST /list v AVIFu.
@@ -48,7 +46,7 @@ export function checklistToAvif(checklist, loc, municipalityPartId, taxonomy, ve
   const timeEnd = hasTime && checklist.durationHrs ? addMinutes(time, checklist.durationHrs * 60) : null;
 
   const items = [];
-  const presentOnly = []; // indexy položek, které měly v eBirdu „X“ – náhled na ně upozorní
+  const presentOnly = []; // indexy položek, které měly v eBirdu „X“, jen pro nápovědu v náhledu
   const unmatched = [];
   let skippedCount = 0;
   for (const o of checklist.obs || []) {
@@ -61,7 +59,7 @@ export function checklistToAvif(checklist, loc, municipalityPartId, taxonomy, ve
     const item = { taxonId };
     const count = convertCount(o.howManyStr);
     if (count) item.count = count;
-    if (count === PRESENT_COUNT) presentOnly.push(items.length);
+    if (isPresentOnly(o.howManyStr)) presentOnly.push(items.length);
     items.push(item);
   }
 
@@ -136,7 +134,7 @@ function minutesBetween(a, b) {
 }
 
 // AVIF count → eBird Number. Jen přesné číslo, jinak „X“ (přítomen).
-// „min 1“ je v AVIFu náš zápis eBirdího „X“, takže se vrací zpět jako „X“.
+// Prázdný počet i „min 1“ (zápis eBirdího „X“ do verze 1.1.0) se vracejí jako „X“.
 function ebirdNumber(count) {
   const s = String(count ?? '').trim();
   if (/^\d+$/.test(s)) return s;

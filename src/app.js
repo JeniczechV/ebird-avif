@@ -300,7 +300,7 @@ function speciesHtml(subId, p) {
   });
   const missing = unmatched.map((code) => `<li class="unmatched"><div>${esc(code)} – nemá protějšek v AVIFu, doplň ručně</div></li>`);
   const hint = sendable
-    ? `<p class="hint">Počty můžeš před odesláním upravit, třeba na „min 300“, „max 20“, „cca 250“ nebo „120-150“.${presentOnly.length ? ` Druhy, které mají v eBirdu „X“ (bez počtu), se uloží jako „min 1“ (v tomto seznamu: ${presentOnly.length}).` : ''}</p>`
+    ? `<p class="hint">Počty můžeš před odesláním upravit, třeba na „min 300“, „max 20“, „cca 250“ nebo „120-150“.${presentOnly.length ? ` Druhy, které mají v eBirdu „X“, se uloží bez počtu (v tomto seznamu: ${presentOnly.length}).` : ''}</p>`
     : '';
   const rest = p.all ? 0 : Math.max(0, total - SPECIES_PREVIEW);
   const more = rest ? `Zobrazit ${plural(rest, 'další', 'další', 'dalších')} ${countSpecies(rest)}` : 'Skrýt druhy';
