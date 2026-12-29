@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checklistToAvif, avifListToEbirdRows, rowsToCsv, parseChecklistIds, convertCount, isValidAvifCount, missingSpecies, addableSpecies, isListed, listType } from '../src/lib/convert.js';
+import { checklistToAvif, avifListToEbirdRows, rowsToCsv, parseChecklistIds, convertCount, isValidAvifCount, missingSpecies, addableSpecies, isListed, listType, parseCoordinates, placeFields } from '../src/lib/convert.js';
 
 const json = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const taxonomy = json('../data/taxonomy.json');
@@ -109,6 +109,22 @@ test('doplnit jde jen druh, který v seznamu ještě není', () => {
   assert.equal(isListed(addable.get('raroh velký'), [...items, { taxonId: addable.get('raroh velký') }], sensitive, taxonomy), true);
   assert.equal(addable.get('kachna domácí'), undefined);
   assert.equal(addable.get('sokol'), undefined); // rod
+});
+
+test('čtení souřadnic', () => {
+  const lednice = { latitude: 48.8277, longitude: 16.9853 };
+  for (const ok of ['48.8277, 16.9853', '48.8277,16.9853', '  48.8277 ,  16.9853 ', '48.8277 16.9853', '48.8277; 16.9853']) assert.deepEqual(parseCoordinates(ok), lednice, ok);
+  assert.deepEqual(parseCoordinates('-33, -70.5'), { latitude: -33, longitude: -70.5 });
+  for (const bad of ['', undefined, '48.8277', 'Lednice', '48.8277, 16.9853, 3', '48,8277, 16,9853', '48.8277N, 16.9853E']) assert.equal(parseCoordinates(bad), null, bad);
+  for (const out of ['91, 16', '-90.1, 16', '48, 181', '48, -180.5']) assert.equal(parseCoordinates(out), null, out);
+});
+
+test('checklist bez polohy jde převést a polohu doplnit později', () => {
+  const { payload, missing } = convert(sensitive, null);
+  assert.equal(missing, 2);
+  assert.equal(payload.items.length, 2);
+  assert.ok(!('coordinates' in payload));
+  assert.deepEqual({ ...payload, ...placeFields(PLACE, 1) }, convert(sensitive).payload);
 });
 
 test('AVIF seznam → CSV pro eBird', () => {

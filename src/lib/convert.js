@@ -13,6 +13,14 @@ export function parseChecklistIds(text) {
   return [...new Set((text.match(/S\d{5,}/g) || []))];
 }
 
+// „48.8277, 16.9853“ → { latitude, longitude }, neplatný zápis nebo hodnota mimo rozsah → null
+export function parseCoordinates(text) {
+  const m = String(text ?? '').trim().match(/^(-?\d{1,3}(?:\.\d+)?)(?:\s*[,;]\s*|\s+)(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return null;
+  const [latitude, longitude] = [Number(m[1]), Number(m[2])];
+  return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+}
+
 function addMinutes(hhmm, minutes) {
   const [h, m] = hhmm.split(':').map(Number);
   const total = h * 60 + m + Math.round(minutes);
@@ -70,10 +78,16 @@ export function isListed(taxonId, items, checklist, taxonomy) {
 export const listType = ({ allReported, missing }, { added = 0, confirmed = false } = {}) =>
   allReported && (confirmed || (missing !== null && added >= missing)) ? 'complete' : 'partial';
 
+// Část požadavku, která závisí na poloze. Bez lokality je prázdná a doplní se, až bude známá.
+export const placeFields = (loc, municipalityPartId) => loc
+  ? { municipalityPartId, coordinates: { latitude: loc.latitude, longitude: loc.longitude }, siteName: loc.name?.slice(0, 255) || undefined }
+  : {};
+
 /**
  * eBird checklist → tělo požadavku POST /list v AVIFu.
  * @param checklist odpověď /product/checklist/view/{subId}
- * @param loc lokalita {name, latitude, longitude, numSpecies}; `numSpecies` jen z denního přehledu
+ * @param loc lokalita {name, latitude, longitude, numSpecies}; `numSpecies` jen z denního přehledu. Bez lokality (null)
+ *   vznikne jen náhled k doplnění přes placeFields, odeslat nejde
  * @param municipalityPartId z reversegeocode
  * @param taxonomy data/taxonomy.json
  * @returns {{payload, presentOnly: number[], unmatched: string[], skippedCount: number, allReported: boolean, missing: number|null}}
@@ -104,7 +118,7 @@ export function checklistToAvif(checklist, loc, municipalityPartId, taxonomy, ve
   }
 
   const allReported = Boolean(checklist.allObsReported) && checklist.protocolId !== INCIDENTAL && unmatched.length === 0;
-  const missing = missingSpecies(checklist, taxonomy, loc.numSpecies);
+  const missing = missingSpecies(checklist, taxonomy, loc?.numSpecies);
   const distanceKm = checklist.effortDistanceKm;
   const payload = {
     type: listType({ allReported, missing }),
@@ -112,9 +126,7 @@ export function checklistToAvif(checklist, loc, municipalityPartId, taxonomy, ve
     date,
     ...(timeStart && { timeStart }),
     ...(timeEnd && { timeEnd }),
-    municipalityPartId,
-    coordinates: { latitude: loc.latitude, longitude: loc.longitude },
-    siteName: loc.name?.slice(0, 255) || undefined,
+    ...placeFields(loc, municipalityPartId),
     ...(checklist.numObservers && { observersNumber: checklist.numObservers }),
     ...(distanceKm && { distanceCovered: Math.round(distanceKm * 1000) }),
     note: `Převedeno z eBirdu: ${checklistUrl(checklist.subId)}`,

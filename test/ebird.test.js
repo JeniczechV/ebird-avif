@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEbird, CZ_REGIONS } from '../src/lib/ebird.js';
+import { isReportable } from '../src/lib/report.js';
+import { createEbird, NoLocationError, CZ_REGIONS } from '../src/lib/ebird.js';
 
 const reply = (body, status = 200, headers = {}) => ({ ok: status < 400, status, json: async () => body, headers: { get: (h) => headers[h] ?? null } });
 const noSleep = { sleep: async () => {} };
@@ -64,4 +65,32 @@ test('findMine označí shody jen podle jména, i když jde o dva různé autory
     ['S1', 'Jan Novák', 'name'],
     ['S2', 'Jan Novák', 'name'],
   ]);
+});
+
+const NEW = { subId: 'S100000001', obsDt: '2026-12-28 10:00', subnational1Code: 'CZ-JM', locId: 'L1' };
+
+test('chybějící poloha není chyba k nahlášení, chyba serveru a sítě ano', async () => {
+  const location = (hotspot) => createEbird('k', async (url) => (url.includes('/lists/') ? reply([]) : hotspot()), noSleep).location(NEW);
+  for (const hotspot of [() => reply({}, 404), () => reply({}, 400), () => reply({}), () => reply(null)]) {
+    await assert.rejects(location(hotspot), (e) => e instanceof NoLocationError && !isReportable(e));
+  }
+  for (const hotspot of [() => reply({}, 503), () => { throw new TypeError('Failed to fetch'); }]) {
+    await assert.rejects(location(hotspot), (e) => !(e instanceof NoLocationError) && isReportable(e));
+  }
+  await assert.rejects(location(() => reply({}, 403)), /API klíč/);
+});
+
+test('nový pokus o polohu obejde mezipaměť přehledu i prohlížeče', async () => {
+  const caches = [];
+  let feed = [];
+  const ebird = createEbird('k', async (url, init) => {
+    if (!url.includes('/lists/')) return reply({}, 404);
+    caches.push(init.cache);
+    return reply(feed);
+  }, noSleep);
+  await assert.rejects(ebird.location(NEW), NoLocationError);
+  feed = [{ subId: NEW.subId, numSpecies: 4, loc: { name: 'Rybník', latitude: 48.8, longitude: 16.9, countryCode: 'CZ' } }];
+  await assert.rejects(ebird.location(NEW), NoLocationError); // z paměti
+  assert.deepEqual(await ebird.location(NEW, { fresh: true }), { name: 'Rybník', latitude: 48.8, longitude: 16.9, countryCode: 'CZ', numSpecies: 4 });
+  assert.deepEqual(caches, [undefined, 'no-store']);
 });

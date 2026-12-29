@@ -1,6 +1,6 @@
-import { createEbird } from './lib/ebird.js';
+import { createEbird, NoLocationError } from './lib/ebird.js';
 import { login, createAvif, reverseGeocode } from './lib/avif.js';
-import { checklistToAvif, avifListToEbirdRows, rowsToCsv, parseChecklistIds, checklistUrl, isValidAvifCount, transferredFromLists, daysToCover, addableSpecies, isListed, listType } from './lib/convert.js';
+import { checklistToAvif, placeFields, parseCoordinates, missingSpecies, avifListToEbirdRows, rowsToCsv, parseChecklistIds, checklistUrl, isValidAvifCount, transferredFromLists, daysToCover, addableSpecies, isListed, listType } from './lib/convert.js';
 import {
   getSettings, saveSettings, saveAccount, newAvifSession, isAvifSession, saveAvifTokens, hasConsent, requireConsent, giveConsent, revokeConsent, ConsentError,
   getTransferred, markTransferred, addTransferred, unmarkTransferred, getExported, markExported,
@@ -195,15 +195,21 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 // `open` = karta ukazuje druhy, `all` = všechny, ne jen prvních SPECIES_PREVIEW,
 // `invalid` = položka seznamu → neplatný zápis počtu, který zatím není v `conversion`.
 // `added` = položky, které uživatel doplnil místo skrytých druhů, `confirmed` = potvrdil, že nic nechybí,
-// `draft` = rozepsaná pole karty podle jména, `addError` = proč druh nejde přidat. Do úložiště se nic z toho neukládá.
+// `draft` = rozepsaná pole karty podle jména, `addError` = proč druh nejde přidat,
+// `noLocation` = eBird nedal polohu, `placeError` = proč se ji nepovedlo doplnit. Do úložiště se nic z toho neukládá.
 let prepared = new Map();
 let transferred = {}; // kopie z úložiště pro vykreslení, čte se znovu před každým odesláním
 let busy = false;
 const SPECIES_PREVIEW = 9;
 
-const isSendable = (subId) => {
+// Bez polohy jde seznam upravovat a doplňovat, ale ne vybrat a odeslat
+const isEditable = (subId) => {
   const p = prepared.get(subId);
   return Boolean(p.conversion && !p.error && !transferred[subId]);
+};
+const isSendable = (subId) => {
+  const p = prepared.get(subId);
+  return isEditable(subId) && Boolean(p.unit);
 };
 // Kolik druhů eBird skryl a uživatel je zatím nedoplnil; null = nejde ověřit
 const stillMissing = (p) => (p.confirmed ? 0 : p.conversion.missing === null ? null : Math.max(0, p.conversion.missing - p.added.length));
@@ -232,11 +238,53 @@ async function whileBusy(btn, fn) {
 // Doplňuje `p` postupně, aby u chyby zůstalo vidět, co se zjistit podařilo
 async function prepare(p, ebird, subId) {
   p.checklist = await ebird.checklist(subId);
-  p.loc ||= await ebird.location(p.checklist);
-  if (p.loc.countryCode && p.loc.countryCode !== 'CZ') throw expected('Mimo Česko, AVIF bere jen pozorování z ČR.');
-  p.unit = await reverseGeocode(p.loc.latitude, p.loc.longitude);
-  if (!p.unit) throw expected('Souřadnice neodpovídají žádné obci v ČR.');
+  try {
+    p.loc ||= await ebird.location(p.checklist);
+  } catch (e) {
+    if (!(e instanceof NoLocationError)) throw e;
+    p.noLocation = true;
+    p.conversion = checklistToAvif(p.checklist, null, null, taxonomy, VERSION);
+    return;
+  }
+  p.unit = await findUnit(p.loc);
   p.conversion = checklistToAvif(p.checklist, p.loc, p.unit.municipalityPart.id, taxonomy, VERSION);
+}
+
+// Obec podle souřadnic, mimo Česko chyba
+async function findUnit(loc) {
+  if (loc.countryCode && loc.countryCode !== 'CZ') throw expected('Mimo Česko, AVIF bere jen pozorování z ČR.');
+  const unit = await reverseGeocode(loc.latitude, loc.longitude);
+  if (!unit) throw expected('Souřadnice neodpovídají žádné obci v ČR.');
+  return unit;
+}
+
+// Poloha k checklistu, který ji neměl. Úpravy počtů i doplněné druhy v náhledu zůstanou.
+async function setPlace(p, loc) {
+  const unit = await findUnit(loc);
+  Object.assign(p, { loc, unit, noLocation: false });
+  Object.assign(p.conversion.payload, placeFields(loc, unit.municipalityPart.id));
+  p.conversion.missing = missingSpecies(p.checklist, taxonomy, loc.numSpecies);
+  updateType(p);
+}
+
+// „Zkusit znovu“: checklist i polohu načte mimo mezipaměť
+async function retryPlace(p, subId) {
+  const ebird = ebirdClient();
+  const checklist = await ebird.checklist(subId, { fresh: true });
+  if (JSON.stringify(checklist) !== JSON.stringify(p.checklist)) {
+    // Checklist se v eBirdu mezitím změnil: náhled vznikne znovu, doplněné druhy, které v něm pořád chybí, zůstanou
+    p.checklist = checklist;
+    p.author = checklist.userDisplayName || p.author;
+    p.conversion = checklistToAvif(checklist, null, null, taxonomy, VERSION);
+    p.confirmed = false;
+    const { items } = p.conversion.payload;
+    const kept = p.added.filter((it) => !isListed(it.taxonId, items, checklist, taxonomy));
+    p.invalid = new Map([...p.invalid].filter(([it]) => kept.includes(it)));
+    p.added = kept;
+    items.push(...kept);
+    updateType(p);
+  }
+  await setPlace(p, await ebird.location(checklist, { fresh: true }));
 }
 
 // Doplní do `transferred` checklisty, které už v AVIFu jsou, a vrátí jejich { subId: publicId }
@@ -269,7 +317,7 @@ async function loadChecklists(entries) {
       p.reportable = isReportable(e);
     }
     p.author = p.checklist?.userDisplayName || author;
-    p.open = i === 1 || Boolean(p.conversion && (p.conversion.presentOnly.length || stillMissing(p) !== 0));
+    p.open = i === 1 || Boolean(p.conversion && (p.conversion.presentOnly.length || stillMissing(p) !== 0 || p.noLocation));
     prepared.set(subId, p);
   }
   // Co už v AVIFu je, se pozná i po přeinstalaci nebo na jiném počítači. Před odesláním se to ověří znovu.
@@ -285,7 +333,7 @@ async function loadChecklists(entries) {
     }
   }
   await renderChecklists();
-  if (!entries.length) return setStatus(status, 'Žádné checklisty nenalezeny.', 'warn');
+  if (!entries.length) return setStatus(status, 'Žádné checklisty nenalezeny. Nový checklist se tu může objevit až později. Zkus vložit odkaz.', 'warn');
   setStatus(status, `Hotovo, ${countChecklists(entries.length)}.${unverified}`, unverified ? 'warn' : 'ok');
 }
 
@@ -323,14 +371,32 @@ function missingHtml(subId, p) {
   </div>`;
 }
 
+// Checklist, ke kterému eBird nedal polohu: ruční souřadnice, nebo nový pokus
+function placeHtml(subId, p) {
+  if (!p.noLocation || !isEditable(subId)) return '';
+  const errorId = `place-error-${esc(subId)}`;
+  const invalid = p.placeError?.field ? `class="invalid" aria-invalid="true" aria-describedby="${errorId}"` : '';
+  return `<div class="notice">
+    <p>${esc(new NoLocationError().message)}</p>
+    <form class="inline-form place" novalidate>
+      <label class="wide">Souřadnice<input name="coordinates" autocomplete="off" placeholder="48.8277, 16.9853" value="${draftValue(p, 'coordinates')}" ${invalid}></label>
+      <label class="wide">Název lokality (nepovinné)<input name="siteName" autocomplete="off" maxlength="255" value="${draftValue(p, 'siteName')}"></label>
+      <button>Použít</button>
+      <button type="button" class="secondary retry">Zkusit znovu</button>
+    </form>
+    <p class="failure" id="${errorId}" role="alert">${esc(p.placeError?.text)}</p>
+    ${p.placeError?.reportable ? '<button class="report">Nahlásit problém</button>' : ''}
+  </div>`;
+}
+
 function speciesHtml(subId, p) {
   const { payload, presentOnly, unmatched } = p.conversion;
   const total = payload.items.length;
   if (!p.open) return `<button class="more" aria-expanded="false">Zobrazit druhy</button>`;
-  const sendable = isSendable(subId);
+  const editable = isEditable(subId);
   const rows = shownItems(p).slice(0, p.all ? total : SPECIES_PREVIEW).map((it) => {
     const name = esc(taxonomy.avif[it.taxonId]?.[0]);
-    if (!sendable) return `<li><div><span>${name}</span><span>${esc(it.count || '')}</span></div></li>`;
+    if (!editable) return `<li><div><span>${name}</span><span>${esc(it.count || '')}</span></div></li>`;
     const invalid = p.invalid.has(it);
     const i = payload.items.indexOf(it);
     const remove = p.added.includes(it) ? `<button class="remove" data-i="${i}" aria-label="Odebrat: ${name}" title="Odebrat doplněný druh"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5L19 19M19 5L5 19"/></svg></button>` : '';
@@ -338,12 +404,12 @@ function speciesHtml(subId, p) {
       value="${esc(invalid ? p.invalid.get(it) : it.count || '')}" placeholder="–" aria-label="Počet: ${name}" title="${COUNT_HELP}"></label>${remove}</li>`;
   });
   const missing = unmatched.map((code) => `<li class="unmatched"><div>${esc(code)} – nemá protějšek v AVIFu, doplň ručně</div></li>`);
-  const hint = sendable
+  const hint = editable
     ? `<p class="hint">Počty můžeš před odesláním upravit, třeba na „min 300“, „max 20“, „cca 250“ nebo „120-150“.${presentOnly.length ? ` Druhy, které mají v eBirdu „X“, se uloží bez počtu (v tomto seznamu: ${presentOnly.length}).` : ''}</p>`
     : '';
   const rest = p.all ? 0 : Math.max(0, total - SPECIES_PREVIEW);
   const more = rest ? `Zobrazit ${plural(rest, 'další', 'další', 'dalších')} ${countSpecies(rest)}` : 'Skrýt druhy';
-  return `${sendable ? missingHtml(subId, p) : ''}<ul class="species">${rows.join('')}${missing.join('')}</ul>${hint}<button class="more" aria-expanded="true">${more}</button>`;
+  return `${editable ? missingHtml(subId, p) : ''}<ul class="species">${rows.join('')}${missing.join('')}</ul>${hint}<button class="more" aria-expanded="true">${more}</button>`;
 }
 
 function cardHtml(subId) {
@@ -377,7 +443,7 @@ function cardHtml(subId) {
       ${p.error && p.reportable ? '<button class="report">Nahlásit problém</button>' : ''}
       ${c ? `<div class="total"><strong>${total}</strong><span>${plural(total, 'druh', 'druhy', 'druhů')}, ${c.payload.type === 'complete' ? 'kompletní' : 'částečný'}</span></div>` : ''}
     </div>
-    ${c ? speciesHtml(subId, p) : ''}
+    ${c ? placeHtml(subId, p) + speciesHtml(subId, p) : ''}
   </article>`;
 }
 
@@ -388,7 +454,7 @@ function renderCard(subId) {
 
 function renderSendBar() {
   const n = selectedIds().length;
-  $('#send-bar').hidden = ![...prepared.values()].some((p) => p.conversion && !p.error);
+  $('#send-bar').hidden = ![...prepared.values()].some((p) => p.conversion && p.unit && !p.error);
   $('#send').textContent = `Odeslat ${countLists(n)} do AVIFu`;
   $('#send').disabled = busy || !n;
 }
@@ -457,11 +523,39 @@ function removeSpecies(subId, p, item) {
   (cardOf(subId).querySelector('.add-species [name=species], .remove') || cardOf(subId).querySelector('.more')).focus();
 }
 
+// Doplní polohu z formuláře (`fn`), nebo u něj ukáže, proč to nešlo
+async function updatePlace(subId, btn, fn) {
+  const p = prepared.get(subId);
+  await whileBusy(btn, async () => {
+    for (const b of cardOf(subId).querySelectorAll('.place button')) b.disabled = true;
+    p.placeError = null;
+    try {
+      await fn(p);
+      p.selected = !p.byName;
+    } catch (e) {
+      p.placeError = { text: hideSecrets(e.message), reportable: isReportable(e), field: e.field };
+      // Stejný text už je nad formulářem, ať je ale vidět, že pokus proběhl
+      if (e instanceof NoLocationError) p.placeError.text = 'Poloha pořád chybí.';
+    }
+    renderCard(subId);
+  });
+  const card = cardOf(subId);
+  if (!p.placeError) return card.querySelector('.pick').focus();
+  card.querySelector(btn.classList.contains('retry') ? '.retry' : '[name=coordinates]').focus();
+}
+
+function useCoordinates(p) {
+  const coords = parseCoordinates(p.draft.coordinates);
+  if (!coords) throw Object.assign(expected('Zadej souřadnice ve tvaru 48.8277, 16.9853 (šířka, délka).'), { field: 'coordinates' });
+  return setPlace(p, { ...coords, name: (p.draft.siteName || '').trim() });
+}
+
 $('#checklists').addEventListener('submit', (ev) => {
   ev.preventDefault();
   if (busy) return;
   const subId = ev.target.closest('.card').dataset.sub;
   if (ev.target.classList.contains('add-species')) addSpecies(subId, prepared.get(subId));
+  else updatePlace(subId, ev.submitter ?? ev.target.querySelector('button'), useCoordinates);
 });
 
 $('#checklists').addEventListener('click', async (ev) => {
@@ -469,7 +563,7 @@ $('#checklists').addEventListener('click', async (ev) => {
   if (!btn) return;
   const subId = btn.closest('.card').dataset.sub;
   const p = prepared.get(subId);
-  if (btn.classList.contains('report')) return openReport(btn, { error: p.error, checklist: subId });
+  if (btn.classList.contains('report')) return openReport(btn, { error: p.error || p.placeError?.text, checklist: subId });
   if (btn.classList.contains('more')) {
     // sbalená → prvních SPECIES_PREVIEW druhů → všechny → sbalená
     const wasOpen = p.open;
@@ -481,6 +575,7 @@ $('#checklists').addEventListener('click', async (ev) => {
     return (next || cardOf(subId).querySelector('.more')).focus();
   }
   if (busy) return;
+  if (btn.classList.contains('retry')) return updatePlace(subId, btn, (card) => retryPlace(card, subId));
   if (btn.classList.contains('remove')) return removeSpecies(subId, p, p.conversion.payload.items[btn.dataset.i]);
   if (btn.classList.contains('nothing-missing')) {
     if (!confirm('Opravdu v seznamu žádný druh nechybí? Porovnej ho s checklistem v eBirdu.')) return;
