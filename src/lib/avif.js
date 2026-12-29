@@ -16,7 +16,7 @@ const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'applicatio
 async function readError(res) {
   try {
     const b = await res.json();
-    return b.error?.cs || b.message?.cs || b.errorDetail || JSON.stringify(b);
+    return b.error?.cs || b.message?.cs || b.errorDetail || JSON.stringify(b).slice(0, 200); // krátce, ať se vejde do stavového řádku i do hlášení
   } catch {
     return `HTTP ${res.status}`;
   }
@@ -66,6 +66,10 @@ export function createAvif(tokens, onTokens, fetchFn = fetch, { check } = {}) {
     return res.json();
   }
 
+  // Moje seznamy, nejnovější první
+  const myLists = (days, page = 1) =>
+    call(`${API}/search/lists`, json({ page, pageSize: 100, sort: [{ field: 'date', order: 'desc' }], filter: { tags: ['my'], dateNDays: days } }));
+
   return {
     identity: () => call(`${LOGIN}/identity`),
     createList: async (payload) => {
@@ -76,8 +80,15 @@ export function createAvif(tokens, onTokens, fetchFn = fetch, { check } = {}) {
       const b = await call(`${API}/list/${publicId}`);
       return b.data ?? b;
     },
-    // Moje seznamy, nejnovější první
-    myLists: (days, page = 1) =>
-      call(`${API}/search/lists`, json({ page, pageSize: 100, sort: [{ field: 'date', order: 'desc' }], filter: { tags: ['my'], dateNDays: days } })),
+    myLists,
+    // Všechny stránky mých seznamů za období
+    async allMyLists(days) {
+      const items = [];
+      for (let page = 1; ; page++) {
+        const r = await myLists(days, page);
+        items.push(...r.items);
+        if (!(page < r.pageCount)) return items;
+      }
+    },
   };
 }

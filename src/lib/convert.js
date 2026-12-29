@@ -86,6 +86,27 @@ export function checklistToAvif(checklist, loc, municipalityPartId, taxonomy, ve
   return { payload, presentOnly, unmatched, skippedCount };
 }
 
+// ---------- ochrana proti duplicitám ----------
+
+// Seznamy z AVIFu → { subId: publicId } podle poznámky „Převedeno z eBirdu: …“ (uživatel ji mohl doplnit).
+// Seznamy chodí od nejnovějšího, při více shodách platí první.
+export function transferredFromLists(lists) {
+  const pairs = {};
+  for (const l of lists) {
+    for (const [, subId] of (l.note || '').matchAll(/Převedeno z eBirdu:\s*https:\/\/ebird\.org\/checklist\/(S\d+)/g)) pairs[subId] ??= l.publicId;
+  }
+  return pairs;
+}
+
+// Kolik posledních dní v AVIFu prohledat, aby hledání pokrylo všechna data checklistů („2026-10-18 09:35“).
+// Dva dny navíc jsou rezerva na časová pásma. `complete` = false, když jsou checklisty starší, než AVIF umí hledat.
+export const MAX_SEARCH_DAYS = 9999; // maximum `dateNDays` podle dokumentace API v3
+export function daysToCover(dates, today = new Date()) {
+  const oldest = Math.min(...dates.map((d) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`)));
+  const days = Math.max(1, Math.ceil((today.getTime() - oldest) / 86400000) + 2);
+  return { days: Math.min(days, MAX_SEARCH_DAYS), complete: days <= MAX_SEARCH_DAYS };
+}
+
 // ---------- AVIF → eBird (CSV ve formátu eBird Record Format) ----------
 
 // Kraje ČR: název z reversegeocode → kód státu/provincie v eBirdu

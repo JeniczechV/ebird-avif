@@ -23,11 +23,20 @@ export const saveAvifTokens = (session, avifTokens) =>
 
 // Přenesené checklisty: eBird subId → AVIF publicId (ochrana proti duplicitám)
 export const getTransferred = async () => (await area().get('transferred')).transferred || {};
-export async function markTransferred(subId, publicId) {
+const updateTransferred = (change) => exclusive(async () => {
   const t = await getTransferred();
-  t[subId] = { publicId, at: new Date().toISOString() };
+  change(t);
   await area().set({ transferred: t });
-}
+});
+export const markTransferred = (subId, publicId) => updateTransferred((t) => (t[subId] = { publicId, at: new Date().toISOString() }));
+
+// Doplnění z AVIFu ({ subId: publicId }), existující záznamy zůstávají beze změny
+export const addTransferred = (pairs) => updateTransferred((t) => {
+  for (const [subId, publicId] of Object.entries(pairs)) t[subId] ??= { publicId, at: new Date().toISOString() };
+});
+
+// Zrušení označení (seznam byl v AVIFu smazán a má jít poslat znovu)
+export const unmarkTransferred = (subId) => updateTransferred((t) => delete t[subId]);
 
 // Seznamy z AVIFu už vyexportované do CSV pro eBird
 export const getExported = async () => (await area().get('exported')).exported || {};
@@ -35,11 +44,4 @@ export async function markExported(publicIds) {
   const e = await getExported();
   for (const id of publicIds) e[id] = new Date().toISOString();
   await area().set({ exported: e });
-}
-
-// Zrušení označení (seznam byl v AVIFu smazán a má jít poslat znovu)
-export async function unmarkTransferred(subId) {
-  const t = await getTransferred();
-  delete t[subId];
-  await area().set({ transferred: t });
 }
