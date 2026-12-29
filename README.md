@@ -1,6 +1,6 @@
-# eBird ↔ AVIF
+# Přelet
 
-Rozšíření do prohlížeče Chrome nebo Edge, které přenáší tvoje pozorování ptáků mezi [eBirdem](https://ebird.org) a českou faunistickou databází [AVIF](https://avif.birds.cz). Zadáváš do eBirdu a nechceš totéž přepisovat do AVIFu? Nebo naopak? Tohle to udělá za tebe.
+Přelet je rozšíření do prohlížeče Chrome nebo Edge, které přenáší tvoje pozorování ptáků mezi [eBirdem](https://ebird.org) a českou faunistickou databází [AVIF](https://avif.birds.cz). Zadáváš do eBirdu a nechceš totéž přepisovat do AVIFu? Nebo naopak? Tohle to udělá za tebe.
 
 - **Z eBirdu do AVIFu:** rozšíření najde tvoje checklisty z Česka, ukáže, jak budou vypadat v AVIFu, a vybrané tam jedním kliknutím založí.
 - **Z AVIFu do eBirdu:** z vybraných seznamů v AVIFu připraví soubor, který nahraješ do eBirdu.
@@ -36,17 +36,25 @@ Rozšíření zatím není v obchodě Chrome Web Store, instaluje se ručně. Za
 3. Do adresního řádku prohlížeče napiš `chrome://extensions` (v Edgi `edge://extensions`) a stiskni Enter.
 4. Zapni přepínač **Režim pro vývojáře** (Chrome vpravo nahoře, Edge vlevo dole).
 5. Klikni na **Načíst rozbalené** a vyber složku `ebird-avif-main`.
-6. Rozšíření se objeví v seznamu. Klikni v liště prohlížeče na ikonu skládačky a u **eBird ↔ AVIF** na špendlík, ať máš ikonu stále po ruce.
+6. Rozšíření se objeví v seznamu. Klikni v liště prohlížeče na ikonu skládačky a u **Přelet** na špendlík, ať máš ikonu stále po ruce.
 
 Rozšíření otevřeš kliknutím na jeho ikonu, otevře se v nové kartě.
 
-**Aktualizace:** stáhni nový ZIP, nahraď jím obsah složky a na stránce `chrome://extensions` klikni u rozšíření na šipku **Znovu načíst**. Nastavení i seznam přenesených checklistů zůstanou zachované.
+**Aktualizace:** stáhni nový ZIP, nahraď jím obsah složky a na stránce `chrome://extensions` klikni u rozšíření na šipku **Znovu načíst**. Nastavení i seznam přenesených checklistů zůstanou zachované. Složku nepřejmenovávej ani nepřesouvej. Prohlížeč by rozšíření bral jako nové a musel(a) by ses znovu přihlásit.
+
+Po aktualizaci na verzi 1.1.0 tě Přelet jednou požádá o souhlas se zpracováním údajů. Účty zůstanou propojené.
 
 ## Propojení účtů
 
-Při prvním spuštění se otevře záložka **Účty**.
+Při prvním spuštění se otevře záložka **Propojení účtů**.
 
-![Záložka Účty](docs/img/ucty.png)
+![Záložka Propojení účtů](docs/img/ucty.png)
+
+### Souhlas se zpracováním údajů
+
+Nahoře si přečti, co se s tvými údaji děje, a klikni na **Souhlasím a chci pokračovat**. Dokud souhlas nepotvrdíš, rozšíření nic neodešle ani neuloží a ostatní záložky jsou zamčené.
+
+Souhlas můžeš kdykoli vzít zpět ve stejné záložce přes **Odvolat souhlas**. Odhlásíš se tím z AVIFu a smaže se API klíč i jméno v eBirdu. Seznam přenesených checklistů zůstane, aby se nic neposlalo dvakrát.
 
 ### eBird API klíč
 
@@ -74,13 +82,13 @@ Když máš rozšíření otevřené ve víc kartách, odhlášení nebo přihl�
 ## Přenos z eBirdu do AVIFu
 
 1. Otevři záložku **eBird → AVIF**.
-2. Nejspolehlivější je vložit odkazy na vlastní checklisty přes **Nebo vlož odkazy na konkrétní checklisty** a kliknout na **Načíst**. Vlož odkaz typu `https://ebird.org/checklist/S123456789`, jde jich vložit víc najednou. Takto načtené checklisty jsou předem vybrané.
+2. Nejspolehlivější je vložit odkazy na vlastní checklisty přes **Vložit odkazy** a kliknout na **Načíst**. Vlož odkaz typu `https://ebird.org/checklist/S123456789`, jde jich vložit víc najednou. Takto načtené checklisty jsou předem vybrané.
    - Druhá možnost: vyber období (3 až 30 dní zpátky) a klikni na **Najít**. Rozšíření projde checklisty z Česka a vypíše ty, u kterých se jméno autora shoduje s tvým. Protože stejné jméno může mít víc lidí, takto nalezené checklisty **nejsou předem vybrané** a u každého je napsaný autor. Zaškrtni jen ty, které jsou opravdu tvoje (odkaz na checklist v eBirdu je u každého).
-3. U každého checklistu uvidíš datum, lokalitu, obec, autora v eBirdu, počet druhů a jestli půjde o kompletní, nebo částečný seznam. Po rozkliknutí **Náhled druhů** uvidíš česká jména a počty, přesně jak se uloží do AVIFu.
+3. U každého checklistu uvidíš datum, lokalitu, obec, autora v eBirdu, počet druhů a jestli půjde o kompletní, nebo částečný seznam. V kartě vidíš česká jména druhů a počty, přesně jak se uloží do AVIFu. Sbalenou kartu otevřeš přes **Zobrazit druhy**, u delších seznamů klikni ještě na **Zobrazit dalších N druhů**.
    - Druhy, které máš v eBirdu jako „X“ (bez počtu), se uloží jako „min 1“.
    - Počet můžeš v náhledu před odesláním upravit u každého druhu, třeba na `min 300`, `max 20`, `cca 250` nebo `120-150`. Když políčko vymažeš, druh se uloží bez počtu. Úprava se projeví jen v AVIFu, checklist v eBirdu se nezmění. Nepovolený zápis se označí červeně a seznam se neodešle, dokud ho neopravíš.
 4. Zaškrtni checklisty, které chceš přenést. Ty, které už v AVIFu jsou, mají štítek **V AVIFu** a zaškrtnout nejdou. Pokud vybereš checklisty nalezené jen podle jména, potvrzení odeslání na to upozorní.
-5. Klikni na **Odeslat vybrané do AVIFu** a potvrď.
+5. Klikni na oranžové tlačítko **Odeslat N seznamů do AVIFu** a potvrď. Přelet těsně předtím ověří, co už v AVIFu je. Když se to nepodaří, nic neodešle.
 
 Po odeslání se u checklistu objeví štítek **V AVIFu**. Klikem na něj otevřeš nový seznam přímo v AVIFu, kde ho můžeš dál upravit, třeba doplnit hnízdní kategorii, pohlaví nebo poznámky.
 
@@ -88,9 +96,9 @@ Po odeslání se u checklistu objeví štítek **V AVIFu**. Klikem na něj otev�
 
 | Štítek | Co znamená |
 |---|---|
-| **V AVIFu** | už přeneseno, podruhé se neodešle. **Přenést znovu** použij jen tehdy, když jsi seznam v AVIFu smazal(a). |
+| **V AVIFu** | už přeneseno, podruhé se neodešle. **Přenést znovu** použij jen tehdy, když jsi seznam v AVIFu smazal(a). Pokud tam pořád je, Přelet ho znovu neodešle. |
 | **N druhů nespárováno** | některé druhy nemají v AVIFu protějšek (typicky hybridy). Zbytek se přenese jako částečný seznam, chybějící druhy doplň v AVIFu ručně. |
-| **Nelze přenést** | checklist je mimo Česko, nebo se nepodařilo zjistit lokalitu. Důvod je uvedený pod názvem. |
+| **Nelze přenést** | checklist je mimo Česko, nebo se nepodařilo zjistit lokalitu. Důvod je napsaný hned vedle. |
 
 ## Přenos z AVIFu do eBirdu
 
@@ -99,8 +107,8 @@ eBird neumožňuje aplikacím zapisovat data přímo. Rozšíření proto připr
 1. Otevři záložku **AVIF → eBird**.
 2. Vyber období a klikni na **Načíst**. Zobrazí se tvoje seznamy z AVIFu.
    - Seznamy, které do AVIFu přišly z eBirdu, mají štítek **Pochází z eBirdu** a zpět se nenabízejí, aby v eBirdu nevznikly duplicity.
-   - Už exportované seznamy mají štítek **Exportováno** a nejsou předem zaškrtnuté.
-3. Zaškrtni seznamy, které chceš přenést, a klikni na **Stáhnout CSV pro eBird**. Soubor se uloží do Stažených souborů.
+   - Už exportované seznamy mají štítek **Už exportováno** a nejsou předem zaškrtnuté.
+3. Zaškrtni seznamy, které chceš přenést, a klikni na **Stáhnout N seznamů v CSV**. Soubor se uloží do Stažených souborů.
 4. Klikni na **Otevřít import v eBirdu**, nebo otevři [ebird.org/import](https://ebird.org/import/upload.form?theme=ebird).
 5. Jako formát zvol **eBird Record Format (Extended)**, vyber stažený soubor a nahraj ho.
 6. eBird tě provede kontrolou. Hlavně u lokalit nabídne spojení s existujícím hotspotem nebo uložení jako tvoje vlastní lokalita. Pak checklisty potvrdíš.
@@ -142,7 +150,7 @@ Rozšíření páruje druhy podle latinských jmen. Kde se taxonomie eBirdu a AV
 ## Časté otázky a potíže
 
 **Rozšíření nenašlo můj checklist.**
-- Zkontroluj, že máš v záložce **Účty** jméno přesně jako u checklistů v eBirdu, včetně diakritiky.
+- Zkontroluj, že máš v záložce **Propojení účtů** jméno přesně jako u checklistů v eBirdu, včetně diakritiky.
 - Hledají se jen checklisty z Česka. AVIF jiné nepřijímá.
 - Checklist načteš vždy i vložením odkazu na něj.
 
@@ -150,10 +158,13 @@ Rozšíření páruje druhy podle latinských jmen. Kde se taxonomie eBirdu a AV
 Klíč je zkopírovaný špatně (chybí znak, mezera navíc), nebo byl zrušen. Na [ebird.org/api/keygen](https://ebird.org/api/keygen) si ho zobraz znovu a vlož ho celý.
 
 **Rozšíření píše „Přihlášení k AVIFu vypršelo“.**
-V záložce **Účty** se odhlas a znovu přihlas.
+V záložce **Propojení účtů** se odhlas a znovu přihlas.
 
 **Omylem jsem něco odeslal do AVIFu.**
 Otevři seznam v AVIFu (štítek **V AVIFu**) a uprav nebo smaž ho přímo tam. Když ho smažeš a budeš ho chtít poslat znovu, klikni u checklistu v rozšíření na **Přenést znovu**.
+
+**Pošle se něco dvakrát, když rozšíření přeinstaluju?**
+Nemělo by. Seznam přenesených checklistů se přeinstalací sice smaže, ale Přelet si ho doplní z AVIFu: pozná své seznamy podle poznámky „Převedeno z eBirdu“ s odkazem na checklist. Kontroluje to po načtení checklistů a znovu těsně před odesláním. Stejně to funguje i na druhém počítači. Když ale poznámku v AVIFu smažeš nebo u seznamu změníš datum na starší, Přelet ho poznat nemusí.
 
 **Odešle se něco samo, bez mého potvrzení?**
 Ne. Do AVIFu se odesílá jen po kliknutí na **Odeslat** a potvrzení.
@@ -167,11 +178,15 @@ Zatím ne. AVIF přijímá jen pozorování z Česka.
 **Jak rozšíření odinstaluju?**
 Na `chrome://extensions` klikni u rozšíření na **Odstranit**. Smažou se tím i všechna uložená nastavení.
 
-Narazil(a) jsi na chybu nebo máš nápad? Založ [issue](../../issues) a připoj datum a odkaz na checklist či seznam, kterého se to týká.
+### Hlášení chyb
+
+Narazil(a) jsi na chybu nebo máš nápad? Klikni v patičce rozšíření na **Nahlásit problém**, u nečekaných chyb je stejné tlačítko přímo vedle hlášky. Napiš, co se stalo, a klikni na **Otevřít e-mail**. Přelet připraví zprávu s verzí, prohlížečem a chybovou hláškou, ty ji uvidíš a odešleš ze své pošty. API klíč, heslo ani přihlášení v ní nejsou. Napsat můžeš i přímo na [prelet@janvalach.cz](mailto:prelet@janvalach.cz).
+
+Druhá možnost je založit [issue na GitHubu](../../issues/new). Issue je veřejné, nepiš do něj nic, co nemá vidět každý.
 
 ## Soukromí a bezpečnost
 
-Rozšíření nemá žádný server a nic nesbírá. API klíč, přihlašovací token a seznam přenesených checklistů zůstávají jen ve tvém prohlížeči. Data putují přímo mezi tvým prohlížečem a servery eBirdu a AVIFu. Autor rozšíření k nim nemá přístup. Podrobnosti jsou v [zásadách ochrany soukromí](PRIVACY.md).
+Přelet nemá vlastní server a s údaji pracuje až poté, co s tím vyslovíš souhlas. API klíč, jméno v eBirdu, přihlašovací token a seznam přenesených checklistů se ukládají ve tvém prohlížeči. Data putují šifrovaně přímo mezi tvým prohlížečem a servery eBirdu a birds.cz. Autor k nim nemá přístup, dostane jen hlášení problému, které mu sám pošleš. Podrobnosti jsou v [zásadách ochrany soukromí](PRIVACY.md).
 
 ## Pro vývojáře
 
@@ -191,18 +206,25 @@ npm run zip         # balíček pro Chrome Web Store
 | `src/lib/convert.js` | převody mezi formáty (čisté funkce, testované) |
 | `src/lib/ebird.js` | klient [eBird API 2.0](https://documenter.getpostman.com/view/664302/S1ENwy59) (jen čtení) |
 | `src/lib/avif.js` | klient [API AVIFu v3](https://avif.birds.cz/api/v3/docs/) |
+| `src/lib/storage.js` | úložiště prohlížeče, souhlas a jeho kontrola před každým požadavkem |
+| `src/lib/report.js` | text hlášení problému (čisté funkce, testované) |
+| `src/lib/text.js` | skloňování počtů |
 | `src/lib/taxonomy-build.js` | párování taxonomií a ruční výjimky |
 | `data/taxonomy.json` | vygenerovaná převodní tabulka druhů |
 | `src/app.*` | uživatelské rozhraní |
+| `src/fonts/` | písmo Rubik, načítá se jen odtud |
+| `src/img/` | obrázky ledňáčka pro světlý a tmavý režim a pro úzké okno |
 
 Technické poznámky:
 - Detail checklistu v eBird API neobsahuje souřadnice. Rozšíření je proto hledá v denním přehledu checklistů kraje, u hotspotů záložně v jejich detailu.
 - Vlastní checklisty eBird API nevypisuje. Hledají se v denních přehledech za ČR podle zobrazovaného jména, které přehled jako jediný údaj o autorovi obsahuje. Shoda podle jména není ověření autora, proto se takové výsledky předem nevybírají. Když přehled narazí na strop 200 checklistů za den, rozšíření se ptá po krajích.
 - Přihlášení k AVIFu má v úložišti svou verzi (`avifSession`). Klient AVIFu ji ověřuje před každým požadavkem a obnovený token uloží jen pod verzí, se kterou začal, takže starší karta nemůže jednat ani ukládat tokeny za jiný účet.
+- Klienti eBirdu a AVIFu posílají požadavky přes `consentFetch`, který před každým z nich ověří souhlas v úložišti. Odvolání souhlasu tak zastaví i rozběhnuté hledání a odesílání.
+- Text poznámky „Převedeno z eBirdu: …“ neměň. Podle něj se poznají přenesené checklisty.
 - API AVIFu přijímá požadavky z webových stránek jen z vlastní domény. Rozšíření má hostitele povolené v manifestu, takže potřebuje jen přihlášení uživatele.
 
 Úpravu párování druhů (pole `OVERRIDES` v `taxonomy-build.js`) nebo jinou opravu pošli jako pull request.
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). Písmo [Rubik](https://github.com/googlefonts/rubik) má licenci SIL Open Font License 1.1, její text je v [src/fonts/OFL.txt](src/fonts/OFL.txt).
