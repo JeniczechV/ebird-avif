@@ -68,7 +68,9 @@ export function createEbird(apiKey, fetchFn = fetch, { sleep = wait } = {}) {
 
     checklist: (subId) => get(`/product/checklist/view/${subId}`),
 
-    // Moje checklisty v ČR za posledních `days` dní podle zobrazovaného jména v eBirdu
+    // Checklisty v ČR za posledních `days` dní podle zobrazovaného jména v eBirdu.
+    // Denní přehled jiný identifikátor autora nemá a stejné jméno může mít víc lidí,
+    // proto jsou výsledky označené `matchedBy: 'name'` a nesmí se brát jako ověřeně vlastní.
     // `onProgress(i, total, date)` hlásí, který den se právě prochází
     async findMine(displayName, days, today = new Date(), onProgress) {
       const name = displayName.trim().toLowerCase();
@@ -80,7 +82,7 @@ export function createEbird(apiKey, fetchFn = fetch, { sleep = wait } = {}) {
       const out = [];
       for (const [i, date] of dates.entries()) {
         onProgress?.(i + 1, dates.length, date);
-        for (const c of await czFeed(date)) if (c.userDisplayName?.trim().toLowerCase() === name) out.push(c);
+        for (const c of await czFeed(date)) if (c.userDisplayName?.trim().toLowerCase() === name) out.push({ ...c, matchedBy: 'name' });
       }
       return out;
     },

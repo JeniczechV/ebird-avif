@@ -40,12 +40,14 @@ export async function reverseGeocode(latitude, longitude, fetchFn = fetch) {
 
 /**
  * Klient s tokeny. `tokens` = { access_token, refresh_token }, `onTokens` se zavolá po obnově,
- * aby se nové tokeny uložily.
+ * aby se nové tokeny uložily. `check` se zavolá před každým požadavkem i obnovou tokenu
+ * a vyhozením chyby je zastaví (např. když se uživatel mezitím odhlásil v jiné kartě).
  */
-export function createAvif(tokens, onTokens, fetchFn = fetch) {
+export function createAvif(tokens, onTokens, fetchFn = fetch, { check } = {}) {
   let current = tokens;
 
   async function refresh() {
+    await check?.();
     const res = await fetchFn(`${LOGIN}/refresh`, json({ refresh_token: current.refresh_token }));
     if (!res.ok) throw new AvifError('Přihlášení k AVIFu vypršelo. Přihlas se znovu.', 401);
     const b = await res.json();
@@ -54,6 +56,7 @@ export function createAvif(tokens, onTokens, fetchFn = fetch) {
   }
 
   async function call(url, init = {}, retry = true) {
+    await check?.();
     const res = await fetchFn(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${current.access_token}` } });
     if (res.status === 401 && retry) {
       await refresh();

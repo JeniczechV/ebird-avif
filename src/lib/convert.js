@@ -48,7 +48,7 @@ export function checklistToAvif(checklist, loc, municipalityPartId, taxonomy, ve
   const timeEnd = hasTime && checklist.durationHrs ? addMinutes(time, checklist.durationHrs * 60) : null;
 
   const items = [];
-  const presentOnly = []; // indexy položek, které měly v eBirdu „X“ – v náhledu jde počet upřesnit
+  const presentOnly = []; // indexy položek, které měly v eBirdu „X“ – náhled na ně upozorní
   const unmatched = [];
   let skippedCount = 0;
   for (const o of checklist.obs || []) {
