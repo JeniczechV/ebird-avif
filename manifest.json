@@ -1,18 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "eBird ↔ AVIF",
-  "short_name": "eBird-AVIF",
+  "name": "Přelet: přenos pozorování mezi eBirdem a AVIFem",
+  "short_name": "Přelet",
   "version": "1.0.0",
-  "description": "Přenos pozorování ptáků mezi eBirdem a českou databází AVIF (avif.birds.cz).",
+  "description": "Přenáší pozorování ptáků mezi eBirdem a českou databází AVIF. Neoficiální nástroj.",
   "default_locale": "cs",
-  "action": { "default_title": "eBird ↔ AVIF" },
+  "action": { "default_title": "Přelet" },
   "background": { "service_worker": "src/background.js", "type": "module" },
-  "permissions": ["storage", "unlimitedStorage"],
+  "permissions": ["storage"],
   "host_permissions": [
     "https://api.ebird.org/*",
     "https://avif.birds.cz/*",
     "https://login.birds.cz/*",
     "https://projekty.birds.cz/*"
   ],
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
 }

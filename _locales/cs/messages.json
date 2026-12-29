@@ -1,4 +1,4 @@
 {
-  "name": { "message": "eBird ↔ AVIF" },
-  "description": { "message": "Přenos pozorování ptáků mezi eBirdem a českou databází AVIF (avif.birds.cz)." }
+  "name": { "message": "Přelet: přenos pozorování mezi eBirdem a AVIFem" },
+  "description": { "message": "Přenáší pozorování ptáků mezi eBirdem a českou databází AVIF. Neoficiální nástroj." }
 }
